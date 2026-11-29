@@ -25,18 +25,30 @@ class ShadowMap(
     )
     @JvmField
     val solidDepthView = RenderSystem.getDevice().createTextureView(solidDepth)
-    var translucentLayer: TranslucentTexture? = null
+    var translucentTexture: TranslucentTexture? = null
         set(value) {
             field?.close()
             field = value
         }
 
-    fun translucentLayerOrNew() = translucentLayer ?: TranslucentTexture().also { translucentLayer = it }
+    fun translucentLayerOrNew() = translucentTexture ?: TranslucentTexture().also { translucentTexture = it }
+
+    companion object {
+        var count = 0
+            private set
+        var translucentCount = 0
+            private set
+    }
+
+    init {
+        count++
+    }
 
     override fun close() {
+        count--
         solidDepthView.close()
         solidDepth.close()
-        translucentLayer?.close()
+        translucentTexture?.close()
     }
 
     inner class TranslucentTexture(
@@ -65,7 +77,12 @@ class ShadowMap(
         @JvmField
         val depthView: GpuTextureView = RenderSystem.getDevice().createTextureView(depth)
     ) : AutoCloseable {
+        init {
+            translucentCount++
+        }
+
         override fun close() {
+            translucentCount--
             colorView.close()
             depthView.close()
             color.close()

@@ -9,6 +9,7 @@ in vec4 v_Color;
 in vec3 v_Normal;
 
 uniform vec3 u_LightDir;
+uniform vec4 u_LightColor;
 uniform sampler2D u_BlockTex;
 uniform sampler2D u_ShadowTex;
 uniform sampler2D u_TranslucentColorTex;
@@ -17,13 +18,12 @@ uniform sampler2D u_TranslucentDepthTex;
 out vec4 fragColor;
 
 void main() {
-    vec3 lightColor = vec3(1, 0.86, 0.6) * 2; // TODO
     float zOffset = 1e-3; // TODO
 
     vec2 atlasSize = textureSize(u_BlockTex, 0);
     vec3 alignedPosition = alignPixel(ivec2(atlasSize), v_TexCoord, v_ShadowPosition);
 
-    vec4 color = max(0, dot(v_Normal, u_LightDir)) * vec4(lightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
+    vec4 color = max(0, dot(v_Normal, u_LightDir)) * u_LightColor * texture(u_BlockTex, v_TexCoord) * v_Color;
 
     float solidShadow = texture(u_ShadowTex, alignedPosition.xy).r;
 

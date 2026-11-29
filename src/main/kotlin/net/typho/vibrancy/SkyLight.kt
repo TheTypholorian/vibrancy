@@ -1,15 +1,10 @@
 package net.typho.vibrancy
 
-import com.ibm.icu.impl.ValidIdentifiers
 import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.AddressMode
-import com.mojang.blaze3d.textures.FilterMode
-import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.textures.GpuTextureView
-import com.mojang.blaze3d.textures.TextureFormat
+import com.mojang.blaze3d.textures.*
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -18,6 +13,8 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
+import net.minecraft.util.ARGB
+import net.minecraft.world.level.Level
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
 import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
@@ -27,15 +24,12 @@ import net.typho.vibrancy.util.ShadowMap
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
-import org.lwjgl.opengl.GL11.GL_BACK
-import org.lwjgl.opengl.GL11.GL_FRONT
-import org.lwjgl.opengl.GL11.glCullFace
-import org.lwjgl.opengl.GL20.glGetUniformLocation
-import org.lwjgl.opengl.GL20.glUniform3f
-import org.lwjgl.opengl.GL20.glUniformMatrix4fv
+import org.lwjgl.opengl.GL11.*
+import org.lwjgl.opengl.GL20.*
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
-import java.util.OptionalDouble
-import java.util.OptionalInt
+import java.util.*
+import kotlin.math.PI
+import kotlin.math.sin
 
 object SkyLight {
     const val TEXTURE_SIZE = 4096
@@ -55,6 +49,15 @@ object SkyLight {
 
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE, TEXTURE_SIZE, "Sky light shadow map")
+
+    // debug info
+    const val NUM_SHADOW_MAPS = 1
+    var isRendered = false
+        private set
+    var lightDirection = Vector3f(0f, 0f, 1f)
+        private set
+    var lightColor = Vector4f(0f)
+        private set
 
     fun generateShadowMap(
         camera: CameraTransform,
@@ -104,6 +107,8 @@ object SkyLight {
                 return
             }
 
+            glCullFace(GL_FRONT) // face winding order is inverted here for some reason
+
             glUniformMatrix4fv(
                 glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_SkyMat"), // TODO
                 false,
@@ -138,15 +143,71 @@ object SkyLight {
                     }
                 }
             }
+
+            glCullFace(GL_BACK)
         }
     }
 
     fun render(camera: CameraTransform, target: RenderTarget) {
+        isRendered = false // set to true at end
+
+        val level = Minecraft.getInstance().level ?: return
+
+        if (level.dimension() === Level.NETHER) { // TODO
+            return
+        }
+
         val skyMatrix = Matrix4f()
-            .rotateX(Math.toRadians(-45.0).toFloat())
-            .rotateY(Math.toRadians(-15.0).toFloat())
-        val lightDirection = Vector4f(0f, 0f, -1f, 0f).mul(skyMatrix.invert(Matrix4f())) // why do we have to invert the matrix? we'll never know
-        skyMatrix.scale(1f / 256) // TODO
+        val tickDelta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+
+        if (level.dimensionType().hasEndFlashes()) { // TODO sky light registry
+            if (Minecraft.getInstance().options.hideLightningFlash().get()) {
+                return
+            }
+
+            val state = level.endFlashState() ?: return
+
+            skyMatrix.rotateX(Math.toRadians(state.xAngle.toDouble()).toFloat())
+            skyMatrix.rotateY(Math.toRadians(state.yAngle.toDouble() + 180).toFloat())
+
+            var intensity = state.getIntensity(tickDelta)
+
+            if (Minecraft.getInstance().gui.bossOverlay.shouldCreateWorldFog()) {
+                intensity /= 3
+            }
+
+            val lightmapState = Minecraft.getInstance().gameRenderer.gameRenderState.lightmapRenderState
+            lightColor = Vector4f(lightmapState.skyLightColor, 1.5f * intensity) // TODO
+        } else {
+            val skyRenderState = Minecraft.getInstance().gameRenderer.gameRenderState.levelRenderState.skyRenderState
+
+            val sunAngle = Math.toRadians(90.0).toFloat() + skyRenderState.sunAngle
+
+            val sunScale = sin(sunAngle)
+            val changeMark = 0.15f
+            // Positive for sun, negative for moon
+            val blend = (sunScale / changeMark).coerceIn(-1f..1f)
+
+            skyMatrix.rotateX(-(Math.toRadians(90.0).toFloat() + skyRenderState.sunAngle) % PI.toFloat())
+            skyMatrix.rotateY(Math.toRadians(90.0).toFloat())
+
+            val sunriseColor = ARGB.vector4fFromARGB32(skyRenderState.sunriseAndSunsetColor)
+            val sunColor = Vector3f(1f, 1f, 0.85f) // TODO
+                .add(sunriseColor.xyz(Vector3f()).mul(sunriseColor.w.coerceAtLeast(0f)))
+            val moonColor = Vector3f(0.15f, 0.16f, 0.2f) // TODO
+
+            lightColor = Vector4f(
+                Vector3f(0f)
+                    .add(sunColor.mul(blend.coerceAtLeast(0f), Vector3f()))
+                    .add(moonColor.mul((-blend).coerceAtLeast(0f), Vector3f())),
+                1f
+            )
+        }
+
+        lightDirection = Vector4f(0f, 0f, -1f, 0f)
+            .mul(skyMatrix.invert(Matrix4f())) // why do we have to invert the matrix? we'll probably never know
+            .xyz(Vector3f())
+        skyMatrix.scale(1f / 256) // TODO make scale customizable
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
         generateShadowMap(camera, sectionManager, skyMatrix, dummyColorShadowMapView, shadowMap.solidDepthView, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
@@ -214,6 +275,13 @@ object SkyLight {
                 lightDirection.y,
                 lightDirection.z
             )
+            glUniform4f(
+                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightColor"), // TODO
+                lightColor.x,
+                lightColor.y,
+                lightColor.z,
+                lightColor.w
+            )
 
             val passes = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
             for (region in sectionManager.regions.loadedRegions) {
@@ -251,5 +319,7 @@ object SkyLight {
                 }
             }
         }
+
+        isRendered = true
     }
 }

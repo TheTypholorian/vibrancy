@@ -15,13 +15,22 @@ import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
+import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.resources.Identifier
+import net.minecraft.world.item.slot.SlotSources.group
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import net.typho.vibrancy.storage.BlockLight
+import net.typho.vibrancy.storage.BlockLightStorage
+import net.typho.vibrancy.util.ShadowMap
+import org.joml.Vector3f
+import java.text.NumberFormat
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -87,7 +96,7 @@ object Vibrancy : ClientModInitializer {
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
             .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(false)
+            .withCull(true)
             .withDepthStencilState(DepthStencilState.DEFAULT)
             .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
             .build()
@@ -111,6 +120,52 @@ object Vibrancy : ClientModInitializer {
             .build()
     )
 
+    @JvmField
+    val debugInfo = DebugScreenEntries.register(id("info")) { displayer, level, clientChunk, serverChunk ->
+        val allBlockLightStorages = allBlockLightStorages()
+
+        if (allBlockLightStorages.isNotEmpty()) {
+            val group = id("group")
+            val numBlockLights = allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.size } }
+            val numberFormat = NumberFormat.getInstance()
+            numberFormat.setMaximumFractionDigits(2)
+
+            fun checkCount(type: String, `actual`: Int, expected: Int) {
+                if (actual == expected) {
+                    displayer.addToGroup(group, "- $type: $actual")
+                } else {
+                    displayer.addToGroup(group, "- ${ChatFormatting.RED}${ChatFormatting.BOLD}$type: $actual (Expected $expected! This is a problem, please report it)")
+                }
+            }
+
+            displayer.addToGroup(group, "${ChatFormatting.BOLD}Vibrancy")
+
+            displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
+            displayer.addToGroup(group, "- Collected: ${allBlockLightStorages.sumOf { it.lightsCollected }}")
+            displayer.addToGroup(group, "- Updated: ${allBlockLightStorages.sumOf { it.lightsUpdated }}")
+            displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
+
+            displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
+
+            if (SkyLight.isRendered) {
+                displayer.addToGroup(group, "- Light direction: ${SkyLight.lightDirection.toString(numberFormat)}")
+                displayer.addToGroup(group, "- Light color: ${SkyLight.lightColor.xyz(Vector3f()).mul(SkyLight.lightColor.w).toString(numberFormat)}")
+            } else {
+                displayer.addToGroup(group, "- Not rendered")
+            }
+
+            displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
+
+            checkCount("Block lights", BlockLight.count, numBlockLights)
+            checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.batches.size } } })
+            checkCount("Shadow maps", ShadowMap.count, numBlockLights + SkyLight.NUM_SHADOW_MAPS)
+            checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { if (it.shadowMap.translucentTexture == null) 0 else 1 } } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
+        }
+    }
+
+    @JvmStatic
+    fun allBlockLightStorages() = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()?.regions?.loadedRegions?.map { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`() } ?: listOf()
+
     @JvmStatic
     fun onSectionChanged(section: RenderSection) {
         (section.region as RenderRegionExt).`vibrancy$getBlockLightStorage`().onSectionChanged(section)
@@ -121,9 +176,11 @@ object Vibrancy : ClientModInitializer {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().mainRenderTarget
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+            val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
 
-            (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`().regions.loadedRegions.forEach { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`().render(camera, target) }
-            //SkyLight.render(camera, target)
+            allBlockLightStorages().forEach { it.render(camera, target, viewport, sectionManager) }
+            SkyLight.render(camera, target)
         }
         /*
         ClientCommandRegistrationCallback.EVENT.register { dispatcher, context ->
