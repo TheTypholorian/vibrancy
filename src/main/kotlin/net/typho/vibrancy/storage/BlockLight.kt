@@ -30,6 +30,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.block.state.BlockState
 import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
@@ -83,6 +84,18 @@ open class BlockLight(
     val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
     @JvmField
     val batches = mutableMapOf<RenderRegion, BatchGroup>()
+    @JvmField
+    var numCollects = 0
+    @JvmField
+    var numGenerates = 0
+    @JvmField
+    var collectDirty = true
+    @JvmField
+    var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
+    var animatedTextures: Collection<TextureAtlasSprite> = listOf()
+        protected set
+    var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
+        protected set
 
     init {
         count++
@@ -116,19 +129,6 @@ open class BlockLight(
         }
     }
 
-    @JvmField
-    var numCollects = 0
-    @JvmField
-    var numGenerates = 0
-    @JvmField
-    var collectDirty = true
-    @JvmField
-    var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
-    var animatedTextures: Collection<TextureAtlasSprite> = listOf()
-        protected set
-    var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
-        protected set
-
     fun isCulled(sectionManager: RenderSectionManager, viewport: Viewport): Boolean {
         if (sections.isEmpty()) {
             return true
@@ -143,7 +143,7 @@ open class BlockLight(
         }
     }
 
-    fun collect(): Boolean {
+    fun collect() {
         val textures = mutableMapOf<Identifier, TextureAtlasSprite>()
         val transmissionAtlas = Minecraft.getInstance().atlasManager.getAtlasOrThrow(Vibrancy.transmissionAtlasId)
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
@@ -165,7 +165,9 @@ open class BlockLight(
             sections.forEach { section ->
                 section.region.getAnimatedSprites(section.sectionIndex)?.let { sprites ->
                     sprites.forEach { sprite ->
-                        textures.computeIfAbsent(sprite.contents().name()) { transmissionAtlas.getSprite(it) }
+                        if ((sprite.contents() as SpriteContentsExt).`vibrancy$isMeaningfullyAnimated`()) {
+                            textures.computeIfAbsent(sprite.contents().name()) { transmissionAtlas.getSprite(it) }
+                        }
                     }
                 }
             }
@@ -217,8 +219,6 @@ open class BlockLight(
                 createBatch(region, sections, DefaultTerrainRenderPasses.TRANSLUCENT)
             )
         }
-
-        return true
     }
 
     fun generateShadowMap(batch: (BatchGroup) -> MultiDrawBatch?, colorTexture: GpuTextureView, depthTexture: GpuTextureView, indexedTessellation: Boolean, name: String): Boolean {

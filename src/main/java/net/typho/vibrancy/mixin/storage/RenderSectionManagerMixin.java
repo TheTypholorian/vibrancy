@@ -1,20 +1,17 @@
 package net.typho.vibrancy.mixin.storage;
 
-import com.llamalad7.mixinextras.sugar.Local;
-import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.UniformBufferManager;
 import net.caffeinemc.mods.sodium.client.render.chunk.compile.BuilderTaskOutput;
+import net.caffeinemc.mods.sodium.client.render.chunk.compile.ChunkBuildOutput;
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport;
 import net.typho.vibrancy.Vibrancy;
-import net.typho.vibrancy.ext.RenderRegionExt;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayList;
-import java.util.List;
 
 @Mixin(RenderSectionManager.class)
 public class RenderSectionManagerMixin {
@@ -26,9 +23,12 @@ public class RenderSectionManagerMixin {
             ArrayList<BuilderTaskOutput> results,
             Viewport viewport,
             UniformBufferManager uniforms,
-            CallbackInfoReturnable<Integer> cir,
-            @Local(name = "sectionsWithOutputs") List<RenderSection> sectionsWithOutputs
+            CallbackInfoReturnable<Integer> cir
     ) {
-        sectionsWithOutputs.forEach(section -> Vibrancy.onSectionChanged(section));
+        for (BuilderTaskOutput result : results) {
+            if (result instanceof ChunkBuildOutput) {
+                Vibrancy.onSectionChanged(result.section);
+            }
+        }
     }
 }

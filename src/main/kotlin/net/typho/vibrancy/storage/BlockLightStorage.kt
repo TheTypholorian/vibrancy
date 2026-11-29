@@ -131,14 +131,21 @@ class BlockLightStorage(
         sections.forEach { section ->
             section.lights.values.forEach { light ->
                 if (light.collectDirty) {
-                    if (light.collect()) {
-                        light.collectDirty = false
-                        light.numCollects++
-                        lightsCollected++
-                    }
+                    light.collect()
+                    light.collectDirty = false
+                    light.numCollects++
+                    lightsCollected++
                 }
 
-                if (light.generateDirty || (light.animatedTextures.isNotEmpty() && Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32))) {
+                if (light.animatedTextures.isNotEmpty() && Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
+                    light.generateShadowMap()
+                    lightsUpdated++
+
+                    if (light.generateDirty) {
+                        light.generateDirty = false
+                        light.numGenerates++
+                    }
+                } else if (light.generateDirty) {
                     light.generateShadowMap()
                     light.generateDirty = false
                     light.numGenerates++
