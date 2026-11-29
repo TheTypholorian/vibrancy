@@ -18,22 +18,15 @@ import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
-import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
-import net.minecraft.world.item.slot.SlotSources.group
-import net.minecraft.world.phys.BlockHitResult
-import net.minecraft.world.phys.HitResult
+import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.storage.BlockLight
-import net.typho.vibrancy.storage.BlockLightStorage
-import net.typho.vibrancy.util.ShadowMap
-import org.joml.Vector3f
-import java.text.NumberFormat
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -99,7 +92,7 @@ object Vibrancy : ClientModInitializer {
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
             .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
+            .withCull(false) // incomplete chunks at edge of render distance
             .withDepthStencilState(DepthStencilState.DEFAULT)
             .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
             .build()
@@ -132,13 +125,13 @@ object Vibrancy : ClientModInitializer {
     @JvmStatic
     fun getBlockLightAt(pos: BlockPos): BlockLight? {
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() ?: return null
-        val storage = (sectionManager.regions.getForChunk(pos.x shr 4, pos.y shr 4, pos.z shr 4) as RenderRegionExt).`vibrancy$getBlockLightStorage`() ?: return null
+        val storage = ((sectionManager.regions.getForChunk(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null) as RenderRegionExt).`vibrancy$getBlockLightStorage`() ?: return null
         val section = storage.getSection(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null
         return section.lights[pos]
     }
 
     @JvmStatic
-    fun allBlockLightStorages() = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()?.regions?.loadedRegions?.map { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`() } ?: listOf()
+    fun allBlockLightStorages() = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()?.regions?.loadedRegions?.mapNotNull { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`() } ?: listOf()
 
     @JvmStatic
     fun onSectionChanged(section: RenderSection) {

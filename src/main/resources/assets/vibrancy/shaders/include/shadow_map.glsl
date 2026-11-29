@@ -55,7 +55,7 @@ vec2 absoluteToFaceRelative(vec2 coords, out uint face) {
 
 // Takes [-1, 1], returns [-1, 1]
 vec3 skyLightFisheye(vec3 pos) {
-    float power = 4.0; // TODO
-    // TODO optimize this
-    return sign(pos) * atan(abs(pos) * power) / atan(power);
+    float power = 15.0; // TODO
+    vec3 apos = abs(pos);
+    return sign(pos) * (((1 + power) * apos) / (1 + power * apos));
 }

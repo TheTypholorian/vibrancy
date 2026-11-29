@@ -5,7 +5,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.DebugScreenOverlay;
 import net.minecraft.resources.Identifier;
 import net.typho.vibrancy.Vibrancy;
-import net.typho.vibrancy.VibrancyDebugInfo;
+import net.typho.vibrancy.debug.VibrancyDebugInfo;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

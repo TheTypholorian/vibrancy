@@ -12,16 +12,11 @@ import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
-import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.core.BlockPos
-import net.minecraft.core.SectionPos
-import net.minecraft.world.entity.ai.behavior.SetWalkTargetAwayFrom.pos
-import net.minecraft.world.level.block.Block
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
-import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import org.joml.Vector3i
@@ -53,7 +48,7 @@ class BlockLightStorage(
 
     fun clearAllCachedBatches() {
         sections.forEach { it.lights.forEach { (pos, light) ->
-            light.collectDirty = true
+            light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR
         } }
     }
 
@@ -105,7 +100,7 @@ class BlockLightStorage(
                     val section = getSection(x, y, z) ?: continue
 
                     for (light in section.lights.values) {
-                        light.collectDirty = true
+                        light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE
                         light.generateDirty = true
                     }
                 }
@@ -130,10 +125,18 @@ class BlockLightStorage(
 
         sections.forEach { section ->
             section.lights.values.forEach { light ->
-                if (light.collectDirty) {
+                if (light.collectDirty != 0) {
                     light.collect()
-                    light.collectDirty = false
-                    light.numCollects++
+
+                    if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR) != 0) {
+                        light.numCollectsToBatchClear++
+                    }
+
+                    if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE) != 0) {
+                        light.numCollectsToSectionChange++
+                    }
+
+                    light.collectDirty = 0
                     lightsCollected++
                 }
 

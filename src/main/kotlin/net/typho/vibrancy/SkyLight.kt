@@ -6,7 +6,9 @@ import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.*
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
+import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
+import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
@@ -15,6 +17,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.util.ARGB
 import net.minecraft.world.level.Level
+import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
 import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
@@ -49,6 +52,9 @@ object SkyLight {
 
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE, TEXTURE_SIZE, "Sky light shadow map")
+
+    @JvmField
+    val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
 
     // debug info
     const val NUM_SHADOW_MAPS = 1
@@ -107,8 +113,6 @@ object SkyLight {
                 return
             }
 
-            glCullFace(GL_FRONT) // face winding order is inverted here for some reason
-
             glUniformMatrix4fv(
                 glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_SkyMat"), // TODO
                 false,
@@ -123,28 +127,24 @@ object SkyLight {
 
                 glUniform3f(
                     glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightOffset"), // TODO
-                    (region.originX - camera.intX).toFloat(),
-                    (region.originY - camera.intY).toFloat(),
-                    (region.originZ - camera.intZ).toFloat()
+                    (region.originX - camera.intX) - camera.fracX,
+                    (region.originY - camera.intY) - camera.fracY,
+                    (region.originZ - camera.intZ) - camera.fracZ
                 )
 
-                for (terrainRenderPass in passes) {
-                    val batch = region.getCachedBatch(terrainRenderPass) ?: continue // TODO custom batch without
+                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(false)
 
-                    if (!batch.isEmpty) {
-                        nglMultiDrawElementsBaseVertex(
-                            tessellation.primitiveType.id,
-                            batch.pElementCount,
-                            GlIndexType.UNSIGNED_INT.formatId,
-                            batch.pElementPointer,
-                            batch.size,
-                            batch.pBaseVertex
-                        )
-                    }
+                if (!batch.isEmpty) {
+                    nglMultiDrawElementsBaseVertex(
+                        tessellation.primitiveType.id,
+                        batch.pElementCount,
+                        GlIndexType.UNSIGNED_INT.formatId,
+                        batch.pElementPointer,
+                        batch.size,
+                        batch.pBaseVertex
+                    )
                 }
             }
-
-            glCullFace(GL_BACK)
         }
     }
 
@@ -192,7 +192,7 @@ object SkyLight {
             skyMatrix.rotateY(Math.toRadians(90.0).toFloat())
 
             val sunriseColor = ARGB.vector4fFromARGB32(skyRenderState.sunriseAndSunsetColor)
-            val sunColor = Vector3f(1f, 1f, 0.85f) // TODO
+            val sunColor = Vector3f(1f, 0.85f, 0.55f) // TODO
                 .add(sunriseColor.xyz(Vector3f()).mul(sunriseColor.w.coerceAtLeast(0f)))
             val moonColor = Vector3f(0.15f, 0.16f, 0.2f) // TODO
 
@@ -208,6 +208,11 @@ object SkyLight {
             .mul(skyMatrix.invert(Matrix4f())) // why do we have to invert the matrix? we'll probably never know
             .xyz(Vector3f())
         skyMatrix.scale(1f / 256) // TODO make scale customizable
+
+        var visMask = ModelQuadFacing.UNASSIGNED.ordinal
+        visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
+        visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
+        visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
         generateShadowMap(camera, sectionManager, skyMatrix, dummyColorShadowMapView, shadowMap.solidDepthView, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
@@ -283,7 +288,6 @@ object SkyLight {
                 lightColor.w
             )
 
-            val passes = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
             for (region in sectionManager.regions.loadedRegions) {
                 val resources = region.resources ?: continue
                 val tessellation = resources.tessellation ?: continue // TODO
@@ -298,24 +302,22 @@ object SkyLight {
                 )
                 glUniform3f(
                     glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightOffset"), // TODO
-                    (region.originX - camera.intX).toFloat(),
-                    (region.originY - camera.intY).toFloat(),
-                    (region.originZ - camera.intZ).toFloat()
+                    (region.originX - camera.intX) - camera.fracX,
+                    (region.originY - camera.intY) - camera.fracY,
+                    (region.originZ - camera.intZ) - camera.fracZ
                 )
 
-                for (terrainRenderPass in passes) {
-                    val batch = region.getCachedBatch(terrainRenderPass) ?: continue
+                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightBatch`(false, visMask) ?: continue
 
-                    if (!batch.isEmpty) {
-                        nglMultiDrawElementsBaseVertex(
-                            tessellation.primitiveType.id,
-                            batch.pElementCount,
-                            GlIndexType.UNSIGNED_INT.formatId,
-                            batch.pElementPointer,
-                            batch.size,
-                            batch.pBaseVertex
-                        )
-                    }
+                if (!batch.isEmpty) {
+                    nglMultiDrawElementsBaseVertex(
+                        tessellation.primitiveType.id,
+                        batch.pElementCount,
+                        GlIndexType.UNSIGNED_INT.formatId,
+                        batch.pElementPointer,
+                        batch.size,
+                        batch.pBaseVertex
+                    )
                 }
             }
         }

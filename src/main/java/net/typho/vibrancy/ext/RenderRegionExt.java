@@ -1,7 +1,12 @@
 package net.typho.vibrancy.ext;
 
+import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch;
 import net.typho.vibrancy.storage.BlockLightStorage;
 
 public interface RenderRegionExt {
     BlockLightStorage vibrancy$getBlockLightStorage();
+
+    MultiDrawBatch vibrancy$getSkyLightShadowBatch(boolean translucent);
+
+    MultiDrawBatch vibrancy$getSkyLightBatch(boolean translucent, int visMask);
 }

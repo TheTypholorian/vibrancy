@@ -63,6 +63,9 @@ open class BlockLight(
         const val TEXTURE_SIZE = 144
         const val LIGHT_RADIUS = 16 // TODO
 
+        const val COLLECT_DIRTY_TO_BATCH_CLEAR = 0b1
+        const val COLLECT_DIRTY_TO_SECTION_CHANGE = 0b10
+
         // TODO make a better way to create a depth-only fbo that doesn't cause memory leaks
         @JvmField
         val dummyColorShadowMap = RenderSystem.getDevice().createTexture(
@@ -80,18 +83,24 @@ open class BlockLight(
             private set
     }
 
+    // debug info
+    @JvmField
+    var numCollectsToBatchClear = 0
+    @JvmField
+    var numCollectsToSectionChange = 0
+    @JvmField
+    var numGenerates = 0
+
+    // dirt
+    @JvmField
+    var collectDirty = 0
+    @JvmField
+    var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
+
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
     @JvmField
     val batches = mutableMapOf<RenderRegion, BatchGroup>()
-    @JvmField
-    var numCollects = 0
-    @JvmField
-    var numGenerates = 0
-    @JvmField
-    var collectDirty = true
-    @JvmField
-    var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
     var animatedTextures: Collection<TextureAtlasSprite> = listOf()
         protected set
     var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
@@ -197,7 +206,7 @@ open class BlockLight(
                                 batch = MultiDrawBatch(capacity)
                             }
 
-                            if (batch.size > capacity) {
+                            if (batch.size >= capacity) {
                                 throw BufferOverflowException()
                             }
 
