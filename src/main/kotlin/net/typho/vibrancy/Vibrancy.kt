@@ -120,47 +120,51 @@ object Vibrancy : ClientModInitializer {
             .build()
     )
 
+    var sectionsChangedThisFrame = 0
+        private set
+
     @JvmField
     val debugInfo = DebugScreenEntries.register(id("info")) { displayer, level, clientChunk, serverChunk ->
         val allBlockLightStorages = allBlockLightStorages()
 
-        if (allBlockLightStorages.isNotEmpty()) {
-            val group = id("group")
-            val numBlockLights = allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.size } }
-            val numberFormat = NumberFormat.getInstance()
-            numberFormat.setMaximumFractionDigits(2)
+        val group = id("group")
+        val numBlockLights = allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.size } }
+        val numberFormat = NumberFormat.getInstance()
+        numberFormat.setMaximumFractionDigits(2)
 
-            fun checkCount(type: String, `actual`: Int, expected: Int) {
-                if (actual == expected) {
-                    displayer.addToGroup(group, "- $type: $actual")
-                } else {
-                    displayer.addToGroup(group, "- ${ChatFormatting.RED}${ChatFormatting.BOLD}$type: $actual (Expected $expected! This is a problem, please report it)")
-                }
-            }
-
-            displayer.addToGroup(group, "${ChatFormatting.BOLD}Vibrancy")
-
-            displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
-            displayer.addToGroup(group, "- Collected: ${allBlockLightStorages.sumOf { it.lightsCollected }}")
-            displayer.addToGroup(group, "- Updated: ${allBlockLightStorages.sumOf { it.lightsUpdated }}")
-            displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
-
-            displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
-
-            if (SkyLight.isRendered) {
-                displayer.addToGroup(group, "- Light direction: ${SkyLight.lightDirection.toString(numberFormat)}")
-                displayer.addToGroup(group, "- Light color: ${SkyLight.lightColor.xyz(Vector3f()).mul(SkyLight.lightColor.w).toString(numberFormat)}")
+        fun checkCount(type: String, `actual`: Int, expected: Int) {
+            if (actual == expected) {
+                displayer.addToGroup(group, "- $type: $actual")
             } else {
-                displayer.addToGroup(group, "- Not rendered")
+                displayer.addToGroup(group, "- ${ChatFormatting.RED}${ChatFormatting.BOLD}$type: $actual (Expected $expected! This is a problem, please report it)")
             }
-
-            displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
-
-            checkCount("Block lights", BlockLight.count, numBlockLights)
-            checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.batches.size } } })
-            checkCount("Shadow maps", ShadowMap.count, numBlockLights + SkyLight.NUM_SHADOW_MAPS)
-            checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { if (it.shadowMap.translucentTexture == null) 0 else 1 } } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
         }
+
+        displayer.addToGroup(group, "${ChatFormatting.BOLD}Vibrancy")
+        displayer.addToGroup(group, "- Sections (this frame): $sectionsChangedThisFrame")
+
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
+        val avgCollects = allBlockLightStorages.flatMap { it.sections.flatMap { it.lights.values.map { it.numCollects } } }.average()
+        val avgGenerates = allBlockLightStorages.flatMap { it.sections.flatMap { it.lights.values.map { it.numGenerates } } }.average()
+        displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollects)})")
+        displayer.addToGroup(group, "- Generated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgGenerates)})")
+        displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
+
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
+
+        if (SkyLight.isRendered) {
+            displayer.addToGroup(group, "- Light direction: ${SkyLight.lightDirection.toString(numberFormat)}")
+            displayer.addToGroup(group, "- Light color: ${SkyLight.lightColor.xyz(Vector3f()).mul(SkyLight.lightColor.w).toString(numberFormat)}")
+        } else {
+            displayer.addToGroup(group, "- Not rendered")
+        }
+
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
+
+        checkCount("Block lights", BlockLight.count, numBlockLights)
+        checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.batches.size } } })
+        checkCount("Shadow maps", ShadowMap.count, numBlockLights + SkyLight.NUM_SHADOW_MAPS)
+        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { if (it.shadowMap.translucentTexture == null) 0 else 1 } } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
     }
 
     @JvmStatic
@@ -168,10 +172,14 @@ object Vibrancy : ClientModInitializer {
 
     @JvmStatic
     fun onSectionChanged(section: RenderSection) {
-        (section.region as RenderRegionExt).`vibrancy$getBlockLightStorage`().onSectionChanged(section)
+        sectionsChangedThisFrame++
+        allBlockLightStorages().forEach { it.onSectionChanged(section) }
     }
 
     override fun onInitializeClient() {
+        LevelRenderEvents.START_MAIN.register {
+            sectionsChangedThisFrame = 0
+        }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)

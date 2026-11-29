@@ -12,6 +12,7 @@ import com.mojang.blaze3d.textures.TextureFormat
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil
 import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
+import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
@@ -46,6 +47,7 @@ import org.lwjgl.opengl.GL20.glUniform3f
 import org.lwjgl.opengl.GL20.glUniform3i
 import org.lwjgl.opengl.GL30.glUniform1ui
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
+import java.nio.BufferOverflowException
 import java.util.OptionalDouble
 import java.util.OptionalInt
 import kotlin.collections.component2
@@ -77,6 +79,11 @@ open class BlockLight(
             private set
     }
 
+    @JvmField
+    val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
+    @JvmField
+    val batches = mutableMapOf<RenderRegion, BatchGroup>()
+
     init {
         count++
     }
@@ -86,12 +93,6 @@ open class BlockLight(
         shadowMap.close()
         batches.forEach { (region, group) -> group.close() }
     }
-
-    @JvmField
-    val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
-
-    @JvmField
-    val batches = mutableMapOf<RenderRegion, BatchGroup>()
 
     class BatchGroup(
         @JvmField
@@ -115,6 +116,10 @@ open class BlockLight(
         }
     }
 
+    @JvmField
+    var numCollects = 0
+    @JvmField
+    var numGenerates = 0
     @JvmField
     var collectDirty = true
     @JvmField
@@ -170,18 +175,28 @@ open class BlockLight(
 
         fun createBatch(region: RenderRegion, sections: List<RenderSection>, vararg passes: TerrainRenderPass): MultiDrawBatch? {
             var batch: MultiDrawBatch? = null
+            val capacity = sections.size * passes.size * ModelQuadFacing.COUNT
 
             if (sections.isNotEmpty()) {
                 for (pass in passes) {
                     val storage = region.getStorage(pass) ?: continue
+                    val useCulling = !(pass.isTranslucent || pass.supportsFragmentDiscard())
 
                     for (section in sections) {
                         val pMeshData = storage.getDataPointer(section.sectionIndex)
-                        val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData) and DefaultChunkRenderer.getVisibleFaces(pos.x, pos.y, pos.z, section.chunkX, section.chunkY, section.chunkZ)
+                        var mask = SectionRenderDataUnsafe.getSliceMask(pMeshData)
+
+                        if (useCulling) {
+                            mask = mask and DefaultChunkRenderer.getVisibleFaces(pos.x, pos.y, pos.z, section.chunkX, section.chunkY, section.chunkZ)
+                        }
 
                         if (mask != 0) {
                             if (batch == null) {
-                                batch = MultiDrawBatch(sections.size * passes.size)
+                                batch = MultiDrawBatch(capacity)
+                            }
+
+                            if (batch.size > capacity) {
+                                throw BufferOverflowException()
                             }
 
                             DefaultChunkRendererAccessor.`vibrancy$addSharedIndexedDrawCommands`(batch, pMeshData, mask)

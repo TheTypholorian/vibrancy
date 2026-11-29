@@ -27,7 +27,7 @@ void main() {
     _vert_init();
 
     float lightRadius = 16.0; // TODO
-    vec3 lightOffset = vec3(0.5); // TODO
+    vec3 lightOffset = vec3(0); // TODO
 
     vec3 dir = _vert_position + _get_draw_translation(_draw_id) + u_RelativeOffset - lightOffset;
     vec2 coords = faceAndDirectionToShadowCoords(dir, u_Face);
