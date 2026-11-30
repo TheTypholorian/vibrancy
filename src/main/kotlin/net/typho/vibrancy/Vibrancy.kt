@@ -27,6 +27,7 @@ import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.storage.BlockLight
+import net.typho.vibrancy.storage.EntityShadowBuffer
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -77,7 +78,25 @@ object Vibrancy : ClientModInitializer {
             .withSampler("u_TranslucentDepthTex")
             .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
             .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -1f))
+            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
+            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
+            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
+            .build()
+    )
+    @JvmField
+    val pointLightEntityRenderPipeline = RenderPipelines.register(
+        RenderPipeline.builder()
+            .withLocation(id("point_light/render_entity"))
+            .withVertexShader(id("point_light/render_entity"))
+            .withFragmentShader(id("point_light/render"))
+            .withShaderDefine("USE_VERTEX_COMPRESSION")
+            .withSampler("u_BlockTex")
+            .withSampler("u_ShadowTex")
+            .withSampler("u_TranslucentColorTex")
+            .withSampler("u_TranslucentDepthTex")
+            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withCull(true)
+            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
             .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
             .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
             .build()
@@ -142,16 +161,25 @@ object Vibrancy : ClientModInitializer {
     override fun onInitializeClient() {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
+            EntityShadowBuffer.clear()
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
+            val cameraPos = it.gameRenderer().mainCamera.position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().mainRenderTarget
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+            val viewport = (it.gameRenderer().mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
             val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
 
             allBlockLightStorages().forEach { it.render(camera, target, viewport, sectionManager) }
             SkyLight.render(camera, target)
+        }
+        // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
+        LevelRenderEvents.BEFORE_GIZMOS.register {
+            val cameraPos = it.gameRenderer().mainCamera.position()
+            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+            val target = Minecraft.getInstance().mainRenderTarget
+
+            allBlockLightStorages().forEach { it.renderEntities(camera, target) }
         }
     }
 }

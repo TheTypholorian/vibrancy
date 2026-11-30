@@ -1,5 +1,6 @@
 package net.typho.vibrancy.storage
 
+import com.ibm.icu.impl.ValidIdentifiers
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.systems.RenderPass
@@ -42,6 +43,7 @@ import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.util.ShadowMap
 import org.lwjgl.opengl.GL11.GL_BACK
 import org.lwjgl.opengl.GL11.GL_FRONT
+import org.lwjgl.opengl.GL11.GL_TRIANGLES
 import org.lwjgl.opengl.GL11.glCullFace
 import org.lwjgl.opengl.GL20.glGetUniformLocation
 import org.lwjgl.opengl.GL20.glUniform3f
@@ -370,10 +372,10 @@ open class BlockLight(
             if (translucentTexture == null) 0 else 1
         )
 
-        batches.forEach { (region, group) ->
-            val batch = group.solid ?: return@forEach // TODO render on translucent
-            val resources = region.resources ?: return@forEach
-            val tessellation = resources.tessellation ?: return@forEach
+        for ((region, group) in batches) {
+            val batch = group.solid ?: continue // TODO render on translucent
+            val resources = region.resources ?: continue
+            val tessellation = resources.tessellation ?: continue
             tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
 
             glUniform3f(
@@ -397,6 +399,75 @@ open class BlockLight(
                 batch.size,
                 batch.pBaseVertex
             )
+        }
+
+        return true
+    }
+
+    fun renderEntities(pass: RenderPass, camera: CameraTransform): Boolean {
+        // TODO culling
+
+        Minecraft.getInstance().player?.let {
+            val shadowSampler = RenderSystem.getSamplerCache().getSampler(
+                AddressMode.CLAMP_TO_EDGE,
+                AddressMode.CLAMP_TO_EDGE,
+                FilterMode.LINEAR, // TODO
+                FilterMode.LINEAR,
+                true
+            )
+            pass.bindTexture("u_ShadowTex", shadowMap.solidDepthView, shadowSampler)
+
+            val translucentTexture = shadowMap.translucentTexture
+
+            if (translucentTexture != null) {
+                pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorView, shadowSampler)
+                pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthView, shadowSampler)
+            }
+
+            pass as RenderPassAccessor
+            val backend = pass.`vibrancy$backend`()
+            backend as GlRenderPass
+            backend as GlRenderPassAccessor
+            val encoder = backend.`vibrancy$encoder`()
+            encoder as GlCommandEncoderAccessor
+
+            val info = EntityShadowBuffer.getOrRender(it)
+            GlStateManager._glBindVertexArray(EntityShadowBuffer.vertexArray)
+            val materialSampler = RenderSystem.getSamplerCache().getSampler(
+                AddressMode.CLAMP_TO_EDGE,
+                AddressMode.CLAMP_TO_EDGE,
+                FilterMode.NEAREST,
+                FilterMode.NEAREST,
+                true
+            )
+
+            for ((texture, batch) in info.batches) {
+                pass.bindTexture(
+                    "u_BlockTex",
+                    Minecraft.getInstance().textureManager.getTexture(texture).textureView,
+                    materialSampler
+                )
+
+                if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
+                    return false
+                }
+
+                glUniform3f(
+                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Offset"), // TODO
+                    (camera.intX - pos.x) + camera.fracX,
+                    (camera.intY - pos.y) + camera.fracY,
+                    (camera.intZ - pos.z) + camera.fracZ
+                )
+
+                nglMultiDrawElementsBaseVertex(
+                    GL_TRIANGLES,
+                    batch.pElementCount,
+                    GlIndexType.UNSIGNED_INT.formatId,
+                    batch.pElementPointer,
+                    batch.size,
+                    batch.pBaseVertex
+                )
+            }
         }
 
         return true

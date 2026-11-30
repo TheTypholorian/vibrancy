@@ -193,6 +193,30 @@ class BlockLightStorage(
         }
     }
 
+    fun renderEntities(camera: CameraTransform, target: RenderTarget) {
+        RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+            { "Render point lights on entities" },
+            target.colorTextureView!!,
+            OptionalInt.empty(),
+            target.depthTextureView!!,
+            OptionalDouble.empty()
+        ).use { pass ->
+            pass.setPipeline(Vibrancy.pointLightEntityRenderPipeline)
+            pass.setUniform(
+                "u_Globals",
+                (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
+                    .`vibrancy$uniformBufferManager`()
+                    .uniformBuffer
+            )
+            sections.forEach {
+                it.lights.values.forEach {
+                    if (it.renderEntities(pass, camera)) {
+                    }
+                }
+            }
+        }
+    }
+
     class Section {
         @JvmField
         val lights = mutableMapOf<BlockPos, BlockLight>()
