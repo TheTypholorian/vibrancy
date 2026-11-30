@@ -27,8 +27,6 @@ vec3 _get_draw_translation(uint pos) {
 void main() {
     _vert_init();
 
-    vec3 lightOffset = vec3(0); // TODO
-
     vec3 position = _vert_position + _get_draw_translation(_draw_id);
 
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position + u_WorldOffset, 1.0);

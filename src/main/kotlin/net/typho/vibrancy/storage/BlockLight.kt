@@ -301,6 +301,16 @@ open class BlockLight(
                 }
             }
 
+            val blockEntities = Minecraft.getInstance()
+                .gameRenderer
+                .gameRenderState
+                .levelRenderState
+                .blockEntityRenderStates
+                .filter { it.blockPos.distSqr(pos) < (LIGHT_RADIUS * LIGHT_RADIUS) }
+
+            if (blockEntities.isNotEmpty()) {
+            }
+
             glCullFace(GL_BACK)
         }
 
