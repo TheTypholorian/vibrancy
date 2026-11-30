@@ -34,6 +34,7 @@ import org.lwjgl.opengl.GL30.glGenVertexArrays
 import org.lwjgl.opengl.GL30.glVertexAttribIPointer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sqrt
 
 object EntityShadowBuffer : MeWhenNullabilityProblem() {
     const val POSITION_BIT = 1 shl 0
@@ -46,7 +47,7 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
 
     const val COLOR_BIT = 1 shl 2
     const val COLOR_OFFSET = TEXTURE_OFFSET + TEXTURE_SIZE
-    const val COLOR_SIZE = Int.SIZE_BITS
+    const val COLOR_SIZE = Int.SIZE_BYTES
 
     const val NORMAL_BIT = 1 shl 3
     const val NORMAL_OFFSET = COLOR_OFFSET + COLOR_SIZE
@@ -106,10 +107,175 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
 
     data class DrawRange(
         @JvmField
+        val drawId: Int,
+        @JvmField
+        val fillInColor: Boolean,
+        @JvmField
+        val calculateNormals: Boolean,
+        @JvmField
         val vertexOffset: Int = index / STRIDE,
         @JvmField
         var vertexCount: Int = 0
-    )
+    ) : VertexConsumer {
+        // if there are vertex attributes that need flushing
+        var isWritingVertex = false
+            private set
+        // vertex count inside the current quad (0-3)
+        var vertexCounter = 0
+            private set
+
+        fun checkIfOverlapped() {
+            if (EntityShadowBuffer.drawId != drawId) {
+                throw IllegalStateException("Entity shadow vertex consumer was used after a new one was created")
+            }
+        }
+
+        fun finishVertex() {
+            if (isWritingVertex) {
+                finishVertex0()
+            }
+        }
+
+        private fun finishVertex0() {
+            checkIfOverlapped()
+            vertexCounter = (vertexCounter + 1) % 4
+            index += STRIDE
+            isWritingVertex = false
+            vertexCount++
+
+            if (fillInColor) {
+                vertexBufferMap.data().putInt(index - STRIDE + COLOR_OFFSET, 0xFFFFFFFF.toInt())
+            }
+
+            if (calculateNormals && vertexCounter == 3) {
+                val data = vertexBufferMap.data()
+
+                val x0 = data.getFloat(index - STRIDE * 4 + POSITION_OFFSET)
+                val y0 = data.getFloat(index - STRIDE * 4 + POSITION_OFFSET + 4)
+                val z0 = data.getFloat(index - STRIDE * 4 + POSITION_OFFSET + 8)
+
+                val x1 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET)
+                val y1 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 4)
+                val z1 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 8)
+
+                val x2 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET)
+                val y2 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET + 4)
+                val z2 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET + 8)
+
+                val nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0)
+                val ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0)
+                val nz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0)
+
+                val len = sqrt(nx * nx + ny * ny + nz * nz)
+
+                if (len != 0f) {
+                    val norm = NormI8.pack(nx / len, ny / len, nz / len)
+                    data.putInt(index - STRIDE * 4 + NORMAL_OFFSET, norm)
+                    data.putInt(index - STRIDE * 3 + NORMAL_OFFSET, norm)
+                    data.putInt(index - STRIDE * 2 + NORMAL_OFFSET, norm)
+                    data.putInt(index - STRIDE + NORMAL_OFFSET, norm)
+                }
+            }
+
+            if (index >= vertexBuffer.size()) {
+                println("Resizing vibrancy entity shadow buffer to ${quadCapacity * 2} quads")
+                indexBuffer.close()
+                vertexBufferMap.close()
+                val old = vertexBuffer
+                resize(quadCapacity * 2)
+                RenderSystem.getDevice().createCommandEncoder().copyToBuffer(old.slice(), vertexBuffer.slice(0L, old.size()))
+                old.close()
+            }
+        }
+
+        override fun addVertex(
+            x: Float,
+            y: Float,
+            z: Float
+        ): VertexConsumer {
+            finishVertex()
+            isWritingVertex = true
+            val buffer = vertexBufferMap.data()
+            buffer.putFloat(index, x)
+            buffer.putFloat(index + 4, y)
+            buffer.putFloat(index + 8, z)
+            return this
+        }
+
+        override fun addVertex(
+            x: Float,
+            y: Float,
+            z: Float,
+            color: Int,
+            u: Float,
+            v: Float,
+            overlayCoords: Int,
+            lightCoords: Int,
+            nx: Float,
+            ny: Float,
+            nz: Float
+        ) {
+            finishVertex()
+
+            val buffer = vertexBufferMap.data()
+            buffer.putFloat(index, x)
+            buffer.putFloat(index + 4, y)
+            buffer.putFloat(index + 8, z)
+            buffer.putFloat(index + TEXTURE_OFFSET, u)
+            buffer.putFloat(index + TEXTURE_OFFSET + 4, v)
+            buffer.putInt(index + COLOR_OFFSET, color)
+            buffer.putInt(index + NORMAL_OFFSET, NormI8.pack(nx, ny, nz))
+
+            finishVertex0()
+        }
+
+        override fun setColor(
+            r: Int,
+            g: Int,
+            b: Int,
+            a: Int
+        ) = setColor(ColorABGR.pack(r, g, b, a))
+
+        override fun setColor(
+            r: Float,
+            g: Float,
+            b: Float,
+            a: Float
+        ) = setColor(ColorABGR.pack(r, g, b, a))
+
+        override fun setColor(color: Int): VertexConsumer {
+            val buffer = vertexBufferMap.data()
+            buffer.putInt(index + COLOR_OFFSET, ColorARGB.toABGR(color))
+            return this
+        }
+
+        override fun setUv(u: Float, v: Float): VertexConsumer {
+            val buffer = vertexBufferMap.data()
+            buffer.putFloat(index + TEXTURE_OFFSET, u)
+            buffer.putFloat(index + TEXTURE_OFFSET + 4, v)
+            return this
+        }
+
+        override fun setUv1(u: Int, v: Int) = this
+
+        override fun setUv2(u: Int, v: Int) = this
+
+        override fun setNormal(
+            x: Float,
+            y: Float,
+            z: Float
+        ): VertexConsumer {
+            val buffer = vertexBufferMap.data()
+            buffer.putInt(index + NORMAL_OFFSET, NormI8.pack(x, y, z))
+            return this
+        }
+
+        override fun setLineWidth(width: Float) = this
+
+        override fun setLight(packedLightCoords: Int) = this
+
+        override fun setOverlay(packedOverlayCoords: Int) = this
+    }
 
     data class RenderInfo(
         // keys are texture IDs
@@ -144,6 +310,8 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
         featureRenderDispatcher.renderAllFeatures()
 
         currentDraw = null
+
+        draw.values.forEach { it.forEach { it.finishVertex() } }
 
         return RenderInfo(
             draw.mapValues { (texture, ranges) -> ranges.filter { it.vertexCount > 0 } }
@@ -222,150 +390,22 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
             return NoOpVertexConsumer
         }
 
+        if (!renderType.format().contains(VertexFormatElement.POSITION) || !renderType.format().contains(VertexFormatElement.UV0)) {
+            return NoOpVertexConsumer
+        }
+
+        @Suppress("CAST_NEVER_SUCCEEDS")
         val textures = ((renderType as RenderTypeAccessor).`vibrancy$state`() as RenderSetupAccessor).`vibrancy$textures`()
         val texture = (textures.values.singleOrNull() ?: textures["Sampler0"] ?: return NoOpVertexConsumer).location()
 
         val drawId = drawId + 1
         this.drawId = drawId
 
-        val range = DrawRange().also { currentDraw!!.computeIfAbsent(texture) { mutableListOf() }.add(it) }
-
-        return object : VertexConsumer {
-            // bit mask of the written vertex attributes
-            var writtenAttributes = 0
-
-            fun checkIfOverlapped() {
-                if (EntityShadowBuffer.drawId != drawId) {
-                    throw IllegalStateException("Entity shadow vertex consumer was used after a new one was created")
-                }
-            }
-
-            private fun finishVertex0() {
-                checkIfOverlapped()
-                writtenAttributes = 0
-                index += STRIDE
-                range.vertexCount++
-
-                if (index >= vertexBuffer.size()) {
-                    println("Resizing vibrancy entity shadow buffer to ${quadCapacity * 2} quads")
-                    indexBuffer.close()
-                    vertexBufferMap.close()
-                    val old = vertexBuffer
-                    resize(quadCapacity * 2)
-                    RenderSystem.getDevice().createCommandEncoder().copyToBuffer(old.slice(), vertexBuffer.slice(0L, old.size()))
-                    old.close()
-                }
-            }
-
-            private fun finishVertex() {
-                if (writtenAttributes != 0) {
-                    finishVertex0()
-                }
-            }
-
-            private fun attribute(bit: Int) {
-                if ((writtenAttributes and bit) != 0) {
-                    throw IllegalStateException("Duplicate vertex element $bit")
-                }
-
-                writtenAttributes = writtenAttributes or bit
-
-                if (writtenAttributes == FULLY_WRITTEN) {
-                    finishVertex()
-                }
-            }
-
-            override fun addVertex(
-                x: Float,
-                y: Float,
-                z: Float
-            ): VertexConsumer {
-                finishVertex()
-                attribute(POSITION_BIT)
-                val buffer = vertexBufferMap.data()
-                buffer.putFloat(index, x)
-                buffer.putFloat(index + 4, y)
-                buffer.putFloat(index + 8, z)
-                return this
-            }
-
-            override fun addVertex(
-                x: Float,
-                y: Float,
-                z: Float,
-                color: Int,
-                u: Float,
-                v: Float,
-                overlayCoords: Int,
-                lightCoords: Int,
-                nx: Float,
-                ny: Float,
-                nz: Float
-            ) {
-                finishVertex()
-
-                val buffer = vertexBufferMap.data()
-                buffer.putFloat(index, x)
-                buffer.putFloat(index + 4, y)
-                buffer.putFloat(index + 8, z)
-                buffer.putInt(index + COLOR_OFFSET, color)
-                buffer.putFloat(index + TEXTURE_OFFSET, u)
-                buffer.putFloat(index + TEXTURE_OFFSET + 4, v)
-                buffer.putInt(index + NORMAL_OFFSET, NormI8.pack(nx, ny, nz))
-
-                finishVertex0()
-            }
-
-            override fun setColor(
-                r: Int,
-                g: Int,
-                b: Int,
-                a: Int
-            ) = setColor(ColorABGR.pack(r, g, b, a))
-
-            override fun setColor(
-                r: Float,
-                g: Float,
-                b: Float,
-                a: Float
-            ) = setColor(ColorABGR.pack(r, g, b, a))
-
-            override fun setColor(color: Int): VertexConsumer {
-                attribute(COLOR_BIT)
-                val buffer = vertexBufferMap.data()
-                buffer.putInt(index + COLOR_OFFSET, ColorARGB.toABGR(color))
-                return this
-            }
-
-            override fun setUv(u: Float, v: Float): VertexConsumer {
-                attribute(COLOR_BIT)
-                val buffer = vertexBufferMap.data()
-                buffer.putFloat(index + TEXTURE_OFFSET, u)
-                buffer.putFloat(index + TEXTURE_OFFSET + 4, v)
-                return this
-            }
-
-            override fun setUv1(u: Int, v: Int) = this
-
-            override fun setUv2(u: Int, v: Int) = this
-
-            override fun setNormal(
-                x: Float,
-                y: Float,
-                z: Float
-            ): VertexConsumer {
-                attribute(NORMAL_BIT)
-                val buffer = vertexBufferMap.data()
-                buffer.putInt(index + NORMAL_OFFSET, NormI8.pack(x, y, z))
-                return this
-            }
-
-            override fun setLineWidth(width: Float) = this
-
-            override fun setLight(packedLightCoords: Int) = this
-
-            override fun setOverlay(packedOverlayCoords: Int) = this
-        }
+        return DrawRange(
+            drawId = drawId,
+            fillInColor = !renderType.format().contains(VertexFormatElement.COLOR),
+            calculateNormals = !renderType.format().contains(VertexFormatElement.NORMAL)
+        ).also { currentDraw!!.computeIfAbsent(texture) { mutableListOf() }.add(it) }
     }
 
     override fun endLastBatch() {
