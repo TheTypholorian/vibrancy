@@ -10,10 +10,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.metadata.MetadataSectionType;
 import net.minecraft.util.ARGB;
 import net.typho.vibrancy.ext.SpriteContentsExt;
-import org.spongepowered.asm.mixin.Final;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.*;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -32,26 +29,19 @@ public class SpriteContentsMixin implements SpriteContentsExt {
     private int height;
     @Shadow
     @Final
+    @Mutable
     private SpriteContents.AnimatedTexture animatedTexture;
     @Shadow
     @Final
     private Transparency transparency;
+    @Shadow
+    @Final
+    private NativeImage originalImage;
     @Unique
     private boolean vibrancy$isMeaningfullyAnimated = false;
 
-    @Inject(
-            method = "<init>(Lnet/minecraft/resources/Identifier;Lnet/minecraft/client/resources/metadata/animation/FrameSize;Lcom/mojang/blaze3d/platform/NativeImage;Ljava/util/Optional;Ljava/util/List;Ljava/util/Optional;)V",
-            at = @At("TAIL")
-    )
-    private void init(
-            Identifier name,
-            FrameSize frameSize,
-            NativeImage image,
-            Optional<AnimationMetadataSection> animationInfo,
-            List<MetadataSectionType.WithValue<?>> additionalMetadata,
-            Optional<TextureMetadataSection> textureInfo,
-            CallbackInfo ci
-    ) {
+    @Unique
+    private void vibrancy$updateMeaningfullyAnimated() {
         if (animatedTexture == null) {
             return;
         }
@@ -75,8 +65,8 @@ public class SpriteContentsMixin implements SpriteContentsExt {
 
             for (int x = 0; x < width; x++) {
                 for (int y = 0; y < width; y++) {
-                    int firstColor = image.getPixel(x, y);
-                    int currentColor = image.getPixel(x + frameX, y + frameY);
+                    int firstColor = originalImage.getPixel(x, y);
+                    int currentColor = originalImage.getPixel(x + frameX, y + frameY);
 
                     if (ARGB.alpha(firstColor) != ARGB.alpha(currentColor)) {
                         vibrancy$isMeaningfullyAnimated = true;
@@ -90,5 +80,11 @@ public class SpriteContentsMixin implements SpriteContentsExt {
     @Override
     public boolean vibrancy$isMeaningfullyAnimated() {
         return vibrancy$isMeaningfullyAnimated;
+    }
+
+    @Override
+    public void vibrancy$animatedTexture(SpriteContents.AnimatedTexture animatedTexture) {
+        this.animatedTexture = animatedTexture;
+        vibrancy$updateMeaningfullyAnimated();
     }
 }

@@ -7,10 +7,12 @@
     },
     {
       "type": "minecraft:single",
+      "sprite": "minecraft:entity/bell/bell_body",
       "resource": "minecraft:rtx/material/entity/bell/bell_body"
     },
     {
       "type": "minecraft:single",
+      "sprite": "minecraft:entity/enchantment/enchanting_table_book",
       "resource": "minecraft:rtx/material/entity/enchantment/enchanting_table_book"
     },
     {

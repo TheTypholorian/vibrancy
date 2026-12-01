@@ -15,6 +15,7 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.debug.VibrancyDebugInfo.numberFormat
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.util.ShadowMap
 import org.joml.Vector3f
@@ -37,7 +38,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
         val allBlockLightStorages = Vibrancy.allBlockLightStorages()
 
         val group = Vibrancy.id("group")
-        val numBlockLights = allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.size } }
+        val numBlockLights = allBlockLightStorages.sumOf { it.lights.size }
         val numberFormat = NumberFormat.getInstance()
 
         fun checkCount(type: String, `actual`: Int, expected: Int) {
@@ -52,9 +53,9 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Sections (this frame): ${Vibrancy.sectionsChangedThisFrame}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
-        val avgCollectsToBatchClear = allBlockLightStorages.flatMap { it.sections.flatMap { it.lights.values.map { it.numCollectsToBatchClear } } }.average()
-        val avgCollectsToSectionChange = allBlockLightStorages.flatMap { it.sections.flatMap { it.lights.values.map { it.numCollectsToSectionChange } } }.average()
-        val avgGenerates = allBlockLightStorages.flatMap { it.sections.flatMap { it.lights.values.map { it.numGenerates } } }.average()
+        val avgCollectsToBatchClear = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollectsToBatchClear } }.average()
+        val avgCollectsToSectionChange = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollectsToSectionChange } }.average()
+        val avgGenerates = allBlockLightStorages.flatMap { it.lights.values.map { it.numGenerates } }.average()
         displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollectsToBatchClear)},${numberFormat.format(avgCollectsToSectionChange)})")
         displayer.addToGroup(group, "- Generated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgGenerates)})")
         displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
@@ -70,9 +71,9 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
 
         checkCount("Block lights", BlockLight.count, numBlockLights)
-        checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.batches.size } } })
-        checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.numShadowMaps } } } + SkyLight.NUM_SHADOW_MAPS)
-        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.numTranslucentShadowMaps } } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
+        checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.batches.size } })
+        checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
+        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
     }
 
     @JvmStatic

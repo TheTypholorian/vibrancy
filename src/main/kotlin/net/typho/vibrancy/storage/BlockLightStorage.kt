@@ -15,6 +15,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.typho.vibrancy.Vibrancy
@@ -34,7 +35,7 @@ class BlockLightStorage(
     }
 
     @JvmField
-    val sections = Array(RenderRegion.REGION_SIZE) { Section() }
+    val lights = mutableMapOf<BlockPos, BlockLight>()
     @JvmField
     var lightsRendered = 0
     @JvmField
@@ -43,13 +44,14 @@ class BlockLightStorage(
     var lightsUpdated = 0
 
     override fun close() {
-        sections.forEach { it.clear() }
+        lights.values.forEach { it.close() }
+        lights.clear()
     }
 
     fun clearAllCachedBatches() {
-        sections.forEach { it.lights.forEach { (pos, light) ->
+        lights.forEach { (pos, light) ->
             light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR
-        } }
+        }
     }
 
     fun clearCachedBatchFor(pass: TerrainRenderPass) {
@@ -57,65 +59,66 @@ class BlockLightStorage(
     }
 
     fun onSectionChanged(section: RenderSection) {
-        val lightSection = getSection(section.chunkX, section.chunkY, section.chunkZ)
+        if (lights.isEmpty()) {
+            return
+        }
 
-        if (lightSection != null) {
-            val old = lightSection.lights.toMutableMap()
-            lightSection.lights.clear()
+        val old = mutableMapOf<BlockPos, BlockLight>()
 
-            val chunk = Minecraft.getInstance().level!!.getChunk(section.chunkX, section.chunkZ)
+        lights.values.removeIf { light ->
+            if (light.pos.x shr 4 == section.chunkX && light.pos.y shr 4 == section.chunkY && light.pos.z shr 4 == section.chunkZ) {
+                old[light.pos] = light
+                true
+            } else {
+                false
+            }
+        }
 
-            @Suppress("SENSELESS_COMPARISON")
-            if (chunk != null) {
-                val chunkSection = chunk.getSection(chunk.getSectionIndexFromSectionY(section.chunkY))
+        val chunk = Minecraft.getInstance().level!!.getChunk(section.chunkX, section.chunkZ)
 
-                if (chunkSection != null) {
-                    // might've added, removed, or not changed lights, so check them all
-                    val lights = mutableSetOf<Pair<BlockPos, BlockState>>()
+        @Suppress("SENSELESS_COMPARISON")
+        if (chunk != null) {
+            val chunkSection = chunk.getSection(chunk.getSectionIndexFromSectionY(section.chunkY))
 
-                    repeat(16) { x ->
-                        repeat(16) { y ->
-                            repeat(16) { z ->
-                                val state = chunkSection.getBlockState(x, y, z)
+            if (chunkSection != null) {
+                // might've added, removed, or not changed lights, so check them all
+                val lights = mutableSetOf<Pair<BlockPos, BlockState>>()
 
-                                if (state.isRaytracedLight()) {
-                                    lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
-                                }
+                repeat(16) { x ->
+                    repeat(16) { y ->
+                        repeat(16) { z ->
+                            val state = chunkSection.getBlockState(x, y, z)
+
+                            if (state.isRaytracedLight()) {
+                                lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
                             }
                         }
                     }
-
-                    for ((pos, state) in lights) {
-                        lightSection.lights[pos] = old.remove(pos)?.let { if (it.state != state) null else it } ?: BlockLight(pos, state)
-                    }
                 }
-            }
 
-            old.forEach { (pos, light) -> light.close() }
-        }
+                for ((pos, state) in lights) {
+                    val oldLight = old[pos]
 
-        for (x in (section.chunkX - 1)..(section.chunkX + 1)) {
-            for (y in (section.chunkY - 1)..(section.chunkY + 1)) {
-                for (z in (section.chunkZ - 1)..(section.chunkZ + 1)) {
-                    val section = getSection(x, y, z) ?: continue
-
-                    for (light in section.lights.values) {
-                        light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE
-                        light.generateDirty = true
-                    }
+                    this.lights[pos] = if (oldLight?.state == state) {
+                        old.remove(pos)
+                        oldLight
+                    } else BlockLight(pos, state)
                 }
             }
         }
-    }
 
-    fun isInBounds(x: Int, y: Int, z: Int) = x in (region.chunkX until region.chunkX + RenderRegion.REGION_WIDTH) && y in (region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT) && z in (region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH)
+        old.forEach { (pos, light) -> light.close() }
 
-    fun getSection(x: Int, y: Int, z: Int): Section? {
-        if (!isInBounds(x, y, z)) {
-            return null
+        val rangeX = (section.originX - BlockLight.LIGHT_RADIUS)..(section.originX + BlockLight.LIGHT_RADIUS)
+        val rangeY = (section.originY - BlockLight.LIGHT_RADIUS)..(section.originY + BlockLight.LIGHT_RADIUS)
+        val rangeZ = (section.originZ - BlockLight.LIGHT_RADIUS)..(section.originZ + BlockLight.LIGHT_RADIUS)
+
+        lights.values.forEach { light ->
+            if (light.pos.x in rangeX && light.pos.y in rangeY && light.pos.z in rangeZ) {
+                light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE
+                light.generateDirty = true
+            }
         }
-
-        return sections[LocalSectionIndex.pack(x, y, z)]
     }
 
     fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, sectionManager: RenderSectionManager) {
@@ -123,40 +126,38 @@ class BlockLightStorage(
         lightsCollected = 0
         lightsUpdated = 0
 
-        sections.forEach { section ->
-            section.lights.values.forEach { light ->
-                if (light.collectDirty != 0) {
-                    light.collect()
+        lights.values.forEach { light ->
+            if (light.collectDirty != 0) {
+                light.collect()
 
-                    if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR) != 0) {
-                        light.numCollectsToBatchClear++
-                    }
-
-                    if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE) != 0) {
-                        light.numCollectsToSectionChange++
-                    }
-
-                    light.collectDirty = 0
-                    lightsCollected++
+                if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR) != 0) {
+                    light.numCollectsToBatchClear++
                 }
 
-                if (light.animatedTextures.isNotEmpty() && Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
-                    light.generateShadowMap()
-                    lightsUpdated++
+                if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE) != 0) {
+                    light.numCollectsToSectionChange++
+                }
 
-                    if (light.generateDirty) {
-                        light.generateDirty = false
-                        light.numGenerates++
-                    }
-                } else if (light.generateDirty) {
-                    light.generateShadowMap()
+                light.collectDirty = 0
+                lightsCollected++
+            }
+
+            if (light.animatedTextures.isNotEmpty() && Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
+                light.generateShadowMap()
+                lightsUpdated++
+
+                if (light.generateDirty) {
                     light.generateDirty = false
                     light.numGenerates++
-                    lightsUpdated++
                 }
-
-                light.generateDynamicShadowMap(camera)
+            } else if (light.generateDirty) {
+                light.generateShadowMap()
+                light.generateDirty = false
+                light.numGenerates++
+                lightsUpdated++
             }
+
+            light.generateDynamicShadowMap(camera)
         }
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
@@ -185,21 +186,17 @@ class BlockLightStorage(
                     .`vibrancy$uniformBufferManager`()
                     .uniformBuffer
             )
-            sections.forEach {
-                it.lights.values.forEach {
-                    if (it.render(pass, camera, viewport, sectionManager)) {
-                        lightsRendered++
-                    }
+            lights.values.forEach {
+                if (it.render(pass, camera, viewport, sectionManager)) {
+                    lightsRendered++
                 }
             }
         }
     }
 
     fun collectDynamic() {
-        sections.forEach {
-            it.lights.values.forEach {
-                it.collectDynamic()
-            }
+        lights.values.forEach {
+            it.collectDynamic()
         }
     }
 
@@ -218,22 +215,10 @@ class BlockLightStorage(
                     .`vibrancy$uniformBufferManager`()
                     .uniformBuffer
             )
-            sections.forEach {
-                it.lights.values.forEach {
-                    if (it.renderDynamic(pass, camera)) {
-                    }
+            lights.values.forEach {
+                if (it.renderDynamic(pass, camera)) {
                 }
             }
-        }
-    }
-
-    class Section {
-        @JvmField
-        val lights = mutableMapOf<BlockPos, BlockLight>()
-
-        fun clear() {
-            lights.values.forEach { it.close() }
-            lights.clear()
         }
     }
 }

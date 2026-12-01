@@ -2,21 +2,18 @@
   "sources": [
     {
       "type": "minecraft:directory",
-      "prefix": "block/",
-      "source": "block"
-    },
-    {
-      "type": "minecraft:directory",
       "prefix": "entity/conduit/",
-      "source": "entity/conduit"
+      "source": "rtx/transmission/entity/conduit"
     },
     {
       "type": "minecraft:single",
-      "resource": "minecraft:entity/bell/bell_body"
+      "sprite": "minecraft:entity/bell/bell_body",
+      "resource": "minecraft:rtx/transmission/entity/bell/bell_body"
     },
     {
       "type": "minecraft:single",
-      "resource": "minecraft:entity/enchantment/enchanting_table_book"
+      "sprite": "minecraft:entity/enchantment/enchanting_table_book",
+      "resource": "minecraft:rtx/transmission/entity/enchantment/enchanting_table_book"
     },
     {
       "type": "minecraft:directory",

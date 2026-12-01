@@ -6,6 +6,7 @@ import com.mojang.blaze3d.pipeline.DepthStencilState
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.CompareOp
 import com.mojang.blaze3d.platform.DestFactor
+import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.platform.SourceFactor
 import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
@@ -23,10 +24,17 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.texture.AbstractTexture
+import net.minecraft.client.renderer.texture.SpriteContents
+import net.minecraft.client.renderer.texture.TextureAtlasSprite
+import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
+import net.minecraft.world.level.block.entity.SkullBlockEntity.animation
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
+import net.typho.vibrancy.ext.SpriteContentsExt
+import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
+import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.BlockLight
@@ -168,6 +176,42 @@ object Vibrancy : ClientModInitializer {
     val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
 
     @JvmStatic
+    fun SpriteContents.copyWithName(name: Identifier): SpriteContents {
+        this as SpriteContentsAccessor
+
+        return SpriteContents(
+            name,
+            FrameSize(width(), height()),
+            `vibrancy$originalImage`()
+        ).also {
+            it as SpriteContentsExt
+
+            `vibrancy$animatedTexture`()?.let { animation ->
+                animation as AnimatedTextureAccessor
+                it.`vibrancy$animatedTexture`(AnimatedTextureAccessor.`vibrancy$init`(
+                    it,
+                    animation.frames,
+                    animation.`vibrancy$frameRowSize`(),
+                    animation.`vibrancy$interpolateFrames`()
+                ))
+            }
+        }
+    }
+
+    @JvmStatic
+    fun getMissingSpriteForOverlay(overlayType: String, mainSprite: TextureAtlasSprite, name: Identifier): SpriteContents {
+        return when (overlayType) {
+            "transmission" -> mainSprite.contents().copyWithName(name)
+            "material" -> SpriteContents(
+                name,
+                FrameSize(mainSprite.contents().width(), mainSprite.contents().height()),
+                NativeImage(mainSprite.contents().width(), mainSprite.contents().height(), true)
+            )
+            else -> throw IllegalArgumentException(overlayType)
+        }
+    }
+
+    @JvmStatic
     fun getOverlayTexture(texture: Identifier, type: String, fallbackToRegular: Boolean): AbstractTexture? {
         val lookup = (Minecraft.getInstance().textureManager as TextureManagerAccessor).`vibrancy$byPath`()
         val atlas = Minecraft.getInstance().atlasManager.atlasByTexture[texture]
@@ -199,8 +243,7 @@ object Vibrancy : ClientModInitializer {
     fun getBlockLightAt(pos: BlockPos): BlockLight? {
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() ?: return null
         val storage = ((sectionManager.regions.getForChunk(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null) as RenderRegionExt).`vibrancy$getBlockLightStorage`() ?: return null
-        val section = storage.getSection(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null
-        return section.lights[pos]
+        return storage.lights[pos]
     }
 
     @JvmStatic
