@@ -1,9 +1,8 @@
 #version 330 core
 
 #moj_import <vibrancy:shadow_map.glsl>
-#moj_import <sodium:chunk_material.glsl>
 
-flat in uint v_Material;
+flat in float v_AlphaCutoff;
 in vec3 v_RelativePos;
 in vec2 v_TexCoord;
 in vec4 v_Color;
@@ -15,12 +14,12 @@ out vec4 fragColor;
 
 void main() {
     if (u_Face != directionToFace(v_RelativePos)) {
-        discard;
+        discard; // TODO
     }
 
     fragColor = texture(u_BlockTex, v_TexCoord) * v_Color;
 
-    if (fragColor.a < _material_alpha_cutoff(v_Material)) {
+    if (fragColor.a < v_AlphaCutoff) {
         discard;
     }
 }

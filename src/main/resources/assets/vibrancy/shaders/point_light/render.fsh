@@ -13,6 +13,8 @@ uniform sampler2D u_ShadowTex;
 uniform uint u_UseTranslucency;
 uniform sampler2D u_TranslucentColorTex;
 uniform sampler2D u_TranslucentDepthTex;
+uniform uint u_UseDynamic;
+uniform sampler2D u_DynamicShadowTex;
 
 out vec4 fragColor;
 
@@ -36,6 +38,14 @@ void main() {
 
     if (solidShadow < self) {
         discard;
+    }
+
+    if (u_UseDynamic == 1u) {
+        float dynamicShadow = texture(u_DynamicShadowTex, coords).r * lightRadius;
+
+        if (dynamicShadow < self) {
+            discard;
+        }
     }
 
     if (u_UseTranslucency == 1u) {

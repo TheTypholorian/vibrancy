@@ -154,6 +154,8 @@ class BlockLightStorage(
                     light.numGenerates++
                     lightsUpdated++
                 }
+
+                light.generateDynamicShadowMap(camera)
             }
         }
 
@@ -193,7 +195,15 @@ class BlockLightStorage(
         }
     }
 
-    fun renderEntities(camera: CameraTransform, target: RenderTarget) {
+    fun collectDynamic() {
+        sections.forEach {
+            it.lights.values.forEach {
+                it.collectDynamic()
+            }
+        }
+    }
+
+    fun renderDynamic(camera: CameraTransform, target: RenderTarget) {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Render point lights on entities" },
             target.colorTextureView!!,
@@ -201,7 +211,7 @@ class BlockLightStorage(
             target.depthTextureView!!,
             OptionalDouble.empty()
         ).use { pass ->
-            pass.setPipeline(Vibrancy.pointLightEntityRenderPipeline)
+            pass.setPipeline(Vibrancy.pointLightDynamicRenderPipeline)
             pass.setUniform(
                 "u_Globals",
                 (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
@@ -210,7 +220,7 @@ class BlockLightStorage(
             )
             sections.forEach {
                 it.lights.values.forEach {
-                    if (it.renderEntities(pass, camera)) {
+                    if (it.renderDynamic(pass, camera)) {
                     }
                 }
             }

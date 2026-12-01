@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.Entity
+import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.mixin.collection.RenderSetupAccessor
 import net.typho.vibrancy.mixin.collection.RenderTypeAccessor
 import org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER
@@ -90,8 +91,8 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
     var currentDraw: MutableMap<Identifier, MutableList<DrawRange>>? = null
         private set
 
-    private val entities = mutableMapOf<Entity, RenderInfo>()
-    private val blockEntities = mutableMapOf<BlockPos, RenderInfo>()
+    private val entities = mutableMapOf<Entity, RenderInfo?>()
+    private val blockEntities = mutableMapOf<BlockPos, RenderInfo?>()
 
     object Outline : OutlineBufferSource() {
         override fun getBuffer(renderType: RenderType): VertexConsumer {
@@ -287,6 +288,7 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
         }
     }
 
+    @JvmStatic
     fun render(renderer: (PoseStack, SubmitNodeCollector) -> Unit): RenderInfo {
         if (currentDraw != null) {
             throw IllegalStateException("Must end the current draw before starting a new one")
@@ -341,10 +343,18 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
         )
     }
 
-    fun getOrRender(entity: Entity): RenderInfo {
+    @JvmStatic
+    fun getOrRender(entity: Entity): RenderInfo? {
         return entities.computeIfAbsent(entity) { entity ->
+            val renderState = Minecraft.getInstance()
+                .gameRenderer
+                .gameRenderState
+                .levelRenderState
+                .entityRenderStates
+                .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
+                ?: return@computeIfAbsent null
+
             render { pose, collector ->
-                val renderState = Minecraft.getInstance().entityRenderDispatcher.extractEntity(entity, Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false))
                 val camera = Minecraft.getInstance().gameRenderer.mainCamera.position()
 
                 Minecraft.getInstance().entityRenderDispatcher.submit(
@@ -360,10 +370,18 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
         }
     }
 
-    fun getOrRender(blockEntityPos: BlockPos): RenderInfo {
+    @JvmStatic
+    fun getOrRender(blockEntityPos: BlockPos): RenderInfo? {
         return blockEntities.computeIfAbsent(blockEntityPos.immutable()) { pos ->
+            val renderState = Minecraft.getInstance()
+                .gameRenderer
+                .gameRenderState
+                .levelRenderState
+                .blockEntityRenderStates
+                .firstOrNull { it.blockPos == pos }
+                ?: return@computeIfAbsent null
+
             render { pose, collector ->
-                val renderState = Minecraft.getInstance().gameRenderer.gameRenderState.levelRenderState.blockEntityRenderStates.first { it.blockPos == pos }
                 val camera = Minecraft.getInstance().gameRenderer.mainCamera.position()
 
                 pose.pushPose()
@@ -383,6 +401,13 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
                 pose.popPose()
             }
         }
+    }
+
+    @JvmStatic
+    fun List<RenderInfo>.condense(): Map<Identifier, List<MultiDrawBatch>> {
+        val map = mutableMapOf<Identifier, MutableList<MultiDrawBatch>>()
+        forEach { it.batches.forEach { (texture, batch) -> map.computeIfAbsent(texture) { mutableListOf() }.add(batch) } }
+        return map
     }
 
     override fun getBuffer(renderType: RenderType): VertexConsumer {
@@ -417,6 +442,7 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
     override fun endBatch(type: RenderType) {
     }
 
+    @JvmStatic
     private fun resize(quadCapacity: Int): GpuBuffer {
         this.quadCapacity = quadCapacity
 
@@ -467,10 +493,9 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
 
     @JvmStatic
     fun clear() {
-        println("Used $index of ${quadCapacity * 4 * STRIDE} bytes")
-        entities.forEach { (entity, info) -> info.close() }
+        entities.forEach { (entity, info) -> info?.close() }
         entities.clear()
-        blockEntities.forEach { (pos, info) -> info.close() }
+        blockEntities.forEach { (pos, info) -> info?.close() }
         blockEntities.clear()
         index = 0
     }

@@ -17,6 +17,7 @@ import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
@@ -66,6 +67,20 @@ object Vibrancy : ClientModInitializer {
             .build()
     )
     @JvmField
+    val pointLightDynamicShadowMapPipeline = RenderPipelines.register(
+        RenderPipeline.builder()
+            .withLocation(id("point_light/shadow_map_dynamic"))
+            .withVertexShader(id("point_light/shadow_map_dynamic"))
+            .withFragmentShader(id("point_light/shadow_map"))
+            .withShaderDefine("USE_VERTEX_COMPRESSION")
+            .withSampler("u_BlockTex")
+            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withCull(true)
+            .withDepthStencilState(DepthStencilState.DEFAULT)
+            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
+            .build()
+    )
+    @JvmField
     val pointLightRenderPipeline = RenderPipelines.register(
         RenderPipeline.builder()
             .withLocation(id("point_light/render"))
@@ -84,10 +99,10 @@ object Vibrancy : ClientModInitializer {
             .build()
     )
     @JvmField
-    val pointLightEntityRenderPipeline = RenderPipelines.register(
+    val pointLightDynamicRenderPipeline = RenderPipelines.register(
         RenderPipeline.builder()
-            .withLocation(id("point_light/render_entity"))
-            .withVertexShader(id("point_light/render_entity"))
+            .withLocation(id("point_light/render_dynamic"))
+            .withVertexShader(id("point_light/render_dynamic"))
             .withFragmentShader(id("point_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
@@ -141,6 +156,9 @@ object Vibrancy : ClientModInitializer {
     @JvmField
     val debugInfo = DebugScreenEntries.register(id("info"), VibrancyDebugInfo)
 
+    @JvmField
+    val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
+
     @JvmStatic
     fun getBlockLightAt(pos: BlockPos): BlockLight? {
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() ?: return null
@@ -162,6 +180,7 @@ object Vibrancy : ClientModInitializer {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
             EntityShadowBuffer.clear()
+            allBlockLightStorages().forEach { it.collectDynamic() }
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
             val cameraPos = it.gameRenderer().mainCamera.position()
@@ -179,7 +198,7 @@ object Vibrancy : ClientModInitializer {
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().mainRenderTarget
 
-            allBlockLightStorages().forEach { it.renderEntities(camera, target) }
+            allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
         }
     }
 }

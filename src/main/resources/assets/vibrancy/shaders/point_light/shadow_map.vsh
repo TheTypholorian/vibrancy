@@ -3,13 +3,14 @@
 #moj_import <vibrancy:shadow_map.glsl>
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
+#moj_import <sodium:chunk_material.glsl>
 
 in vec3 a_Normal;
 
 uniform ivec3 u_RelativeOffset;
 uniform uint u_Face;
 
-flat out uint v_Material;
+flat out float v_AlphaCutoff;
 out vec3 v_RelativePos;
 out vec2 v_TexCoord;
 out vec4 v_Color;
@@ -34,7 +35,7 @@ void main() {
     float distance = faceAndDirectionToDistance(dir, u_Face) / lightRadius;
 
     gl_Position = vec4(faceRelativeToAbsolute(coords, u_Face), distance * 2 - 1, 1);
-    v_Material = _material_params;
+    v_AlphaCutoff = _material_alpha_cutoff(_material_params);
     v_RelativePos = dir;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
