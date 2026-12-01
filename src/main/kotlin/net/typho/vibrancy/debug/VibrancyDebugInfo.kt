@@ -71,8 +71,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         checkCount("Block lights", BlockLight.count, numBlockLights)
         checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.batches.size } } })
-        checkCount("Shadow maps", ShadowMap.count, numBlockLights + SkyLight.NUM_SHADOW_MAPS)
-        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { if (it.shadowMap.translucentTexture == null) 0 else 1 } } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
+        checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.numShadowMaps } } } + SkyLight.NUM_SHADOW_MAPS)
+        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.sections.sumOf { it.lights.values.sumOf { it.numTranslucentShadowMaps } } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
     }
 
     @JvmStatic

@@ -118,6 +118,23 @@ open class BlockLight(
         protected set
     var dynamic: Map<Identifier, List<MultiDrawBatch>> = mapOf()
     	protected set
+    val numShadowMaps: Int
+        get() {
+            var count = 1
+
+            dynamicShadowMap?.let { count++ }
+
+            return count
+        }
+    val numTranslucentShadowMaps: Int
+        get() {
+            var count = 0
+
+            shadowMap.translucentTexture?.let { count++ }
+            dynamicShadowMap?.translucentTexture?.let { count++ }
+
+            return count
+        }
 
     init {
         count++
@@ -315,20 +332,24 @@ open class BlockLight(
                 )
 
                 GlStateManager._glBindVertexArray(EntityShadowBuffer.vertexArray)
+                val faceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Face") // TODO
 
                 for ((texture, batches) in dynamic) {
                     pass.bindTexture("u_BlockTex", texture, materialSampler)
 
                     if (encoder.`vibrancy$trySetup`(backend, listOf())) {
                         batches.forEach { batch ->
-                            nglMultiDrawElementsBaseVertex(
-                                GL_TRIANGLES,
-                                batch.pElementCount,
-                                GlIndexType.UNSIGNED_INT.formatId,
-                                batch.pElementPointer,
-                                batch.size,
-                                batch.pBaseVertex
-                            )
+                            repeat(6) { face ->
+                                glUniform1ui(faceLocation, face)
+                                nglMultiDrawElementsBaseVertex(
+                                    GL_TRIANGLES,
+                                    batch.pElementCount,
+                                    GlIndexType.UNSIGNED_INT.formatId,
+                                    batch.pElementPointer,
+                                    batch.size,
+                                    batch.pBaseVertex
+                                )
+                            }
                         }
                     } else {
                         // TODO
@@ -538,6 +559,12 @@ open class BlockLight(
             pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthView, shadowSampler)
         }
 
+        val dynamicShadowMap = dynamicShadowMap
+
+        if (dynamicShadowMap != null && dynamic.isNotEmpty()) {
+            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.solidDepthView, shadowSampler)
+        }
+
         pass as RenderPassAccessor
         val backend = pass.`vibrancy$backend`()
         backend as GlRenderPass
@@ -548,6 +575,15 @@ open class BlockLight(
         if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
             return false
         }
+
+        glUniform1ui(
+            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseTranslucency"), // TODO
+            if (translucentTexture == null) 0 else 1
+        )
+        glUniform1ui(
+            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseDynamic"), // TODO
+            if (dynamicShadowMap == null || dynamic.isEmpty()) 0 else 1
+        )
 
         glUniform3f(
             glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Offset"), // TODO
