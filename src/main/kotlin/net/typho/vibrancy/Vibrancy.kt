@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.CompareOp
 import com.mojang.blaze3d.platform.DestFactor
 import com.mojang.blaze3d.platform.SourceFactor
 import com.mojang.blaze3d.shaders.UniformType
+import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexAttributeFormat
@@ -22,11 +23,14 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.texture.AbstractTexture
+import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.storage.EntityShadowBuffer
 
@@ -154,12 +158,32 @@ object Vibrancy : ClientModInitializer {
 
     var sectionsChangedThisFrame = 0
         private set
+    @JvmField
+    val overlayTextureTypes = mutableSetOf("n", "s", "t")
 
     @JvmField
     val debugInfo = DebugScreenEntries.register(id("info"), VibrancyDebugInfo)
 
     @JvmField
     val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
+
+    @JvmStatic
+    fun getOverlayTexture(texture: Identifier, type: String, fallbackToRegular: Boolean): AbstractTexture {
+        if (type !in overlayTextureTypes) {
+            throw IllegalStateException("Must register overlay type '$type' in Vibrancy.overlayTextureTypes")
+        }
+
+        val map = (Minecraft.getInstance().textureManager as TextureManagerAccessor).`vibrancy$byPath`()
+        val expectedId = texture.withPath { path -> path.substringBefore('.') + "_" + type + "." + path.substringAfter('.', missingDelimiterValue = "") }
+
+        map[expectedId]?.let { return it }
+
+        if (fallbackToRegular) {
+            map[texture]?.let { return it }
+        }
+
+        return map[MissingTextureAtlasSprite.getLocation()]!!
+    }
 
     @JvmStatic
     fun getBlockLightAt(pos: BlockPos): BlockLight? {

@@ -325,7 +325,7 @@ open class BlockLight(
 
             generateShadowMap(Vibrancy.pointLightDynamicShadowMapPipeline, dummyColorShadowMapView, dynamicShadowMap.solidDepthView, "dynamic solid") { pass, backend, encoder ->
                 glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RelativeOffset"), // TODO
+                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_CameraPos"), // TODO
                     (camera.intX - pos.x) + camera.fracX,
                     (camera.intY - pos.y) + camera.fracY,
                     (camera.intZ - pos.z) + camera.fracZ
@@ -473,6 +473,12 @@ open class BlockLight(
             return false
         }
 
+        glUniform3f(
+            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_CameraPos"), // TODO
+            (camera.intX - pos.x) + camera.fracX,
+            (camera.intY - pos.y) + camera.fracY,
+            (camera.intZ - pos.z) + camera.fracZ
+        )
         glUniform1ui(
             glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseTranslucency"), // TODO
             if (translucentTexture == null) 0 else 1
@@ -586,7 +592,7 @@ open class BlockLight(
         )
 
         glUniform3f(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Offset"), // TODO
+            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_CameraPos"), // TODO
             (camera.intX - pos.x) + camera.fracX,
             (camera.intY - pos.y) + camera.fracY,
             (camera.intZ - pos.z) + camera.fracZ

@@ -9,11 +9,16 @@ in vec4 v_Color;
 in vec3 v_Normal;
 
 uniform sampler2D u_BlockTex;
-uniform sampler2D u_ShadowTex;
+uniform sampler2D u_ReflectionTex;
+
+uniform vec3 u_CameraPos;
+
 uniform uint u_UseTranslucency;
+uniform uint u_UseDynamic;
+
+uniform sampler2D u_ShadowTex;
 uniform sampler2D u_TranslucentColorTex;
 uniform sampler2D u_TranslucentDepthTex;
-uniform uint u_UseDynamic;
 uniform sampler2D u_DynamicShadowTex;
 
 out vec4 fragColor;
@@ -25,7 +30,14 @@ void main() {
     vec2 atlasSize = textureSize(u_BlockTex, 0);
     vec3 alignedPosition = alignPixel(ivec2(atlasSize), v_TexCoord, v_Position);
 
-    vec4 color = vec4(clamp(1 - length(v_Position) / lightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(-v_Position))) * lightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
+    vec3 fragToLight = -v_Position;
+    float fragToLightDistance = length(v_Position);
+    vec3 cameraToFrag = v_Position - u_CameraPos;
+    vec3 reflected = normalize(reflect(cameraToFrag, v_Normal)) * fragToLightDistance;
+    float specularDistance = distance(fragToLight, reflected);
+    float specularMultiplier = 1 + exp(-specularDistance) * texture(u_ReflectionTex, v_TexCoord).r;
+
+    vec4 color = vec4(clamp(1 - fragToLightDistance / lightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(fragToLight))) * specularMultiplier * lightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
 
     uint face = directionToFace(alignedPosition);
     vec2 coords = faceAndDirectionToShadowCoords(alignedPosition, face);
@@ -37,14 +49,14 @@ void main() {
     float solidShadow = texture(u_ShadowTex, coords).r * lightRadius;
 
     if (solidShadow < self) {
-        discard;
+        //discard;
     }
 
     if (u_UseDynamic == 1u) {
         float dynamicShadow = texture(u_DynamicShadowTex, coords).r * lightRadius;
 
         if (dynamicShadow < self) {
-            discard;
+            //discard;
         }
     }
 
@@ -54,7 +66,7 @@ void main() {
         if (translucentShadow < self) {
             vec4 tint = texture(u_TranslucentColorTex, coords);
 
-            color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
+            //color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
         }
     }
 

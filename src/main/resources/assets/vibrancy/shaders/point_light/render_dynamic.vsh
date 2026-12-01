@@ -7,7 +7,7 @@ in vec2 UV0;
 in vec4 Color;
 in vec3 Normal;
 
-uniform vec3 u_Offset;
+uniform vec3 u_CameraPos;
 
 out vec3 v_Position;
 out vec2 v_TexCoord;
@@ -18,7 +18,7 @@ void main() {
     vec3 lightOffset = vec3(0.5); // TODO
 
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(Position, 1.0);
-    v_Position = Position + u_Offset - lightOffset + Normal * 1e-3; // TODO
+    v_Position = Position + u_CameraPos - lightOffset + Normal * 1e-3; // TODO
     v_TexCoord = UV0;
     v_Color = Color;
     v_Normal = Normal;
