@@ -24,7 +24,10 @@ public class AtlasManagerMixin {
     private static <E> List<E> clinit(@NotNull E[] elements, Operation<List<E>> original) {
         return (List<E>) CollectionsKt.plus(
                 original.call((Object) elements),
-                new AtlasManager.AtlasConfig(Vibrancy.transmissionAtlasLocation, Vibrancy.transmissionAtlasId, true)
+                CollectionsKt.listOf(
+                        new AtlasManager.AtlasConfig(Vibrancy.transmissionAtlasLocation, Vibrancy.transmissionAtlasId, true),
+                        new AtlasManager.AtlasConfig(Vibrancy.materialAtlasLocation, Vibrancy.materialAtlasId, true)
+                )
         );
     }
 }

@@ -8,7 +8,6 @@ import com.mojang.blaze3d.platform.CompareOp
 import com.mojang.blaze3d.platform.DestFactor
 import com.mojang.blaze3d.platform.SourceFactor
 import com.mojang.blaze3d.shaders.UniformType
-import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexAttributeFormat
@@ -24,7 +23,6 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.texture.AbstractTexture
-import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.typho.vibrancy.debug.VibrancyDebugInfo
@@ -41,9 +39,13 @@ object Vibrancy : ClientModInitializer {
     fun id(path: String) = Identifier.fromNamespaceAndPath(MOD_ID, path)
 
     @JvmField
-    val transmissionAtlasLocation = id("textures/atlas/transmission.png")
+    val transmissionAtlasLocation = id("textures/atlas/blocks/transmission.png")
     @JvmField
-    val transmissionAtlasId = id("transmission")
+    val transmissionAtlasId = id("blocks/transmission")
+    @JvmField
+    val materialAtlasLocation = id("textures/atlas/blocks/material.png")
+    @JvmField
+    val materialAtlasId = id("blocks/material")
 
     // used to bind sodium vertex attributes rather than vanilla attributes (in mixin.init.GlProgramMixin)
     @JvmField
@@ -158,8 +160,6 @@ object Vibrancy : ClientModInitializer {
 
     var sectionsChangedThisFrame = 0
         private set
-    @JvmField
-    val overlayTextureTypes = mutableSetOf("n", "s", "t")
 
     @JvmField
     val debugInfo = DebugScreenEntries.register(id("info"), VibrancyDebugInfo)
@@ -168,21 +168,31 @@ object Vibrancy : ClientModInitializer {
     val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
 
     @JvmStatic
-    fun getOverlayTexture(texture: Identifier, type: String, fallbackToRegular: Boolean): AbstractTexture {
-        if (type !in overlayTextureTypes) {
-            throw IllegalStateException("Must register overlay type '$type' in Vibrancy.overlayTextureTypes")
+    fun getOverlayTexture(texture: Identifier, type: String, fallbackToRegular: Boolean): AbstractTexture? {
+        val lookup = (Minecraft.getInstance().textureManager as TextureManagerAccessor).`vibrancy$byPath`()
+        val atlas = Minecraft.getInstance().atlasManager.atlasByTexture[texture]
+
+        if (atlas != null) {
+            val id = id("textures/atlas/${atlas.config.definitionLocation.toShortString().replace(':', '/')}.png")
+
+            lookup[id]?.let { return it }
+
+            if (fallbackToRegular) {
+                return atlas.atlas
+            }
+
+            return null
         }
 
-        val map = (Minecraft.getInstance().textureManager as TextureManagerAccessor).`vibrancy$byPath`()
-        val expectedId = texture.withPath { path -> path.substringBefore('.') + "_" + type + "." + path.substringAfter('.', missingDelimiterValue = "") }
+        val id = if (texture.path.startsWith("textures/")) texture.withPath { "textures/rtx/$type/" + texture.path.removePrefix("textures/") } else texture.withPrefix("rtx/$type/")
 
-        map[expectedId]?.let { return it }
+        lookup[id]?.let { return it }
 
         if (fallbackToRegular) {
-            map[texture]?.let { return it }
+            lookup[texture]?.let { return it }
         }
 
-        return map[MissingTextureAtlasSprite.getLocation()]!!
+        return null
     }
 
     @JvmStatic
