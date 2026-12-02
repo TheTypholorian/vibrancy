@@ -8,7 +8,6 @@ import com.mojang.blaze3d.textures.*
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
-import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
@@ -69,17 +68,16 @@ object SkyLight {
         camera: CameraTransform,
         sectionManager: RenderSectionManager,
         skyMatrix: Matrix4f,
-        colorTexture: GpuTextureView,
-        depthTexture: GpuTextureView,
+        target: RenderTarget,
         indexedTessellation: Boolean,
         name: String,
         vararg passes: TerrainRenderPass
     ) {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Generate sky light $name shadow map" },
-            colorTexture,
+            target.colorTextureView!!,
             OptionalInt.of(0),
-            depthTexture,
+            target.depthTextureView!!,
             OptionalDouble.of(1.0)
         ).use { pass ->
             pass.setPipeline(Vibrancy.skyLightShadowMapPipeline)
@@ -215,9 +213,9 @@ object SkyLight {
         visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        generateShadowMap(camera, sectionManager, skyMatrix, dummyColorShadowMapView, shadowMap.solidDepthView, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
-        val translucentTexture = shadowMap.translucentLayerOrNew()
-        generateShadowMap(camera, sectionManager, skyMatrix, translucentTexture.colorView, translucentTexture.depthView, true, "translucent", DefaultTerrainRenderPasses.TRANSLUCENT)
+        generateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
+        val translucent = shadowMap.translucentOrNew()
+        generateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", DefaultTerrainRenderPasses.TRANSLUCENT)
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Render sky light" },
@@ -253,10 +251,10 @@ object SkyLight {
                 FilterMode.LINEAR,
                 true
             )
-            val translucentTexture = shadowMap.translucentLayerOrNew()
-            pass.bindTexture("u_ShadowTex", shadowMap.solidDepthView, shadowSampler)
-            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorView, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthView, shadowSampler)
+            val translucentTexture = shadowMap.translucentOrNew()
+            pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
+            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorTextureView!!, shadowSampler)
+            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthTextureView!!, shadowSampler)
 
             pass as RenderPassAccessor
             val backend = pass.`vibrancy$backend`()

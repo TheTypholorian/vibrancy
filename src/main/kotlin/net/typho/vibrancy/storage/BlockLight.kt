@@ -3,14 +3,14 @@ package net.typho.vibrancy.storage
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.pipeline.RenderPipeline
+import com.mojang.blaze3d.pipeline.RenderTarget
+import com.mojang.blaze3d.pipeline.TextureTarget
 import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.textures.TextureFormat
-import io.netty.util.CharsetUtil.encoder
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil
 import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
@@ -26,16 +26,14 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRend
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup
-import net.fabricmc.fabric.api.networking.v1.PlayerLookup.level
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
-import net.minecraft.commands.arguments.EntityArgument.entities
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
@@ -60,7 +58,6 @@ import java.nio.BufferOverflowException
 import java.util.OptionalDouble
 import java.util.OptionalInt
 import kotlin.collections.component2
-import kotlin.compareTo
 
 open class BlockLight(
     @JvmField
@@ -103,7 +100,7 @@ open class BlockLight(
 
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
-    var dynamicShadowMap: ShadowMap? = null
+    var dynamicShadowMap: RenderTarget? = null
     	private set
     @JvmField
     val batches = mutableMapOf<RenderRegion, BatchGroup>()
@@ -125,8 +122,7 @@ open class BlockLight(
         get() {
             var count = 0
 
-            shadowMap.translucentTexture?.let { count++ }
-            dynamicShadowMap?.translucentTexture?.let { count++ }
+            shadowMap.translucent?.let { count++ }
 
             return count
         }
@@ -138,7 +134,7 @@ open class BlockLight(
     override fun close() {
         count--
         shadowMap.close()
-        dynamicShadowMap?.close()
+        dynamicShadowMap?.destroyBuffers()
         batches.forEach { (region, group) -> group.close() }
     }
 
@@ -184,9 +180,9 @@ open class BlockLight(
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
         val sections = mutableMapOf<RenderRegion, MutableList<RenderSection>>()
 
-        for (x in ((pos.x - LIGHT_RADIUS) / 16)..((pos.x + LIGHT_RADIUS) / 16)) {
-            for (y in ((pos.y - LIGHT_RADIUS) / 16)..((pos.y + LIGHT_RADIUS) / 16)) {
-                for (z in ((pos.z - LIGHT_RADIUS) / 16)..((pos.z + LIGHT_RADIUS) / 16)) {
+        for (x in ((pos.x - LIGHT_RADIUS) shr 4)..((pos.x + LIGHT_RADIUS) shr 4)) {
+            for (y in ((pos.y - LIGHT_RADIUS) shr 4)..((pos.y + LIGHT_RADIUS) shr 4)) {
+                for (z in ((pos.z - LIGHT_RADIUS) shr 4)..((pos.z + LIGHT_RADIUS) shr 4)) {
                     val region = sectionManager.regions.getForChunk(x, y, z) ?: continue
                     val section = (region as RenderRegionAccessor).`vibrancy$sections`()[LocalSectionIndex.pack(x, y, z)] ?: continue
                     sections.computeIfAbsent(region) { mutableListOf() }.add(section)
@@ -254,14 +250,16 @@ open class BlockLight(
                 createBatch(region, sections, DefaultTerrainRenderPasses.TRANSLUCENT)
             )
         }
+
+        generateDirty = true
     }
 
-    fun generateShadowMap(pipeline: RenderPipeline, colorTexture: GpuTextureView, depthTexture: GpuTextureView, name: String, draw: (RenderPass, GlRenderPass, GlCommandEncoderAccessor) -> Unit): Boolean {
+    fun generateShadowMap(pipeline: RenderPipeline, texture: RenderTarget, name: String, draw: (RenderPass, GlRenderPass, GlCommandEncoderAccessor) -> Unit): Boolean {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Generate $name shadow map at $pos" },
-            colorTexture,
+            texture.colorTextureView!!,
             OptionalInt.of(0),
-            depthTexture,
+            texture.depthTextureView!!,
             OptionalDouble.of(1.0)
         ).use { pass ->
             pass.setPipeline(pipeline)
@@ -307,7 +305,7 @@ open class BlockLight(
 
     fun generateDynamicShadowMap(camera: CameraTransform) {
         if (dynamic.isNotEmpty()) {
-            val dynamicShadowMap = dynamicShadowMap ?: ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Dynamic point light shadow map at $pos").also { dynamicShadowMap = it }
+            val dynamicShadowMap = dynamicShadowMap ?: TextureTarget("Dynamic point light shadow map at $pos", TEXTURE_SIZE * 6, TEXTURE_SIZE, true).also { dynamicShadowMap = it }
             val materialSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE,
                 AddressMode.CLAMP_TO_EDGE,
@@ -318,7 +316,7 @@ open class BlockLight(
 
             val dynamic = dynamic.mapKeys { (texture, batches) -> Minecraft.getInstance().textureManager.getTexture(texture).textureView }
 
-            generateShadowMap(Vibrancy.pointLightDynamicShadowMapPipeline, dummyColorShadowMapView, dynamicShadowMap.solidDepthView, "dynamic solid") { pass, backend, encoder ->
+            generateShadowMap(Vibrancy.pointLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid") { pass, backend, encoder ->
                 glUniform3f(
                     glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_CameraPos"), // TODO
                     (camera.intX - pos.x) + camera.fracX,
@@ -357,7 +355,7 @@ open class BlockLight(
     fun generateShadowMap() {
         if (batches.isNotEmpty()) {
             if (batches.any { it.value.solid != null }) {
-                generateShadowMap(Vibrancy.pointLightShadowMapPipeline, dummyColorShadowMapView, shadowMap.solidDepthView, "solid") { pass, backend, encoder ->
+                generateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.solid, "solid") { pass, backend, encoder ->
                     for ((region, group) in batches) {
                         val batch = group.solid ?: continue
                         val resources = region.resources ?: continue
@@ -390,8 +388,7 @@ open class BlockLight(
             }
 
             if (batches.any { it.value.translucent != null }) {
-                val translucentTexture = shadowMap.translucentLayerOrNew()
-                generateShadowMap(Vibrancy.pointLightShadowMapPipeline, translucentTexture.colorView, translucentTexture.depthView, "translucent") { pass, backend, encoder ->
+                generateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent") { pass, backend, encoder ->
                     for ((region, group) in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue
@@ -440,19 +437,19 @@ open class BlockLight(
             FilterMode.LINEAR,
             true
         )
-        pass.bindTexture("u_ShadowTex", shadowMap.solidDepthView, shadowSampler)
+        pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
 
-        val translucentTexture = shadowMap.translucentTexture
+        val translucent = shadowMap.translucent
 
-        if (translucentTexture != null) {
-            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorView, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthView, shadowSampler)
+        if (translucent != null) {
+            pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+            pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
         }
 
         val dynamicShadowMap = dynamicShadowMap
 
         if (dynamicShadowMap != null && dynamic.isNotEmpty()) {
-            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.solidDepthView, shadowSampler)
+            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.depthTextureView!!, shadowSampler)
         }
 
         // TODO translucent dynamic shadows
@@ -476,11 +473,15 @@ open class BlockLight(
         )
         glUniform1ui(
             glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseTranslucency"), // TODO
-            if (translucentTexture == null) 0 else 1
+            if (translucent == null) 0 else 1
         )
         glUniform1ui(
             glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseDynamic"), // TODO
             if (dynamicShadowMap == null || dynamic.isEmpty()) 0 else 1
+        )
+        glUniform1ui(
+            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_IsSelected"), // TODO
+            if (VibrancyDebugInfo.selectedLight === this) 1 else 0
         )
 
         for ((region, group) in batches) {
@@ -551,19 +552,19 @@ open class BlockLight(
             FilterMode.NEAREST,
             true
         )
-        pass.bindTexture("u_ShadowTex", shadowMap.solidDepthView, shadowSampler)
+        pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
 
-        val translucentTexture = shadowMap.translucentTexture
+        val translucentTexture = shadowMap.translucent
 
         if (translucentTexture != null) {
-            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorView, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthView, shadowSampler)
+            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorTextureView!!, shadowSampler)
+            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthTextureView!!, shadowSampler)
         }
 
         val dynamicShadowMap = dynamicShadowMap
 
         if (dynamicShadowMap != null && dynamic.isNotEmpty()) {
-            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.solidDepthView, shadowSampler)
+            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.depthTextureView!!, shadowSampler)
         }
 
         pass as RenderPassAccessor

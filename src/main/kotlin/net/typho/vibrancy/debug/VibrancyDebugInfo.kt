@@ -1,7 +1,6 @@
 package net.typho.vibrancy.debug
 
 import net.minecraft.ChatFormatting
-import net.minecraft.advancements.criterion.LightPredicate
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
 import net.minecraft.client.gui.components.debug.DebugScreenDisplayer
@@ -15,7 +14,6 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
-import net.typho.vibrancy.debug.VibrancyDebugInfo.numberFormat
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.util.ShadowMap
 import org.joml.Vector3f
@@ -24,6 +22,8 @@ import java.text.NumberFormat
 object VibrancyDebugInfo : DebugScreenEntry {
     @JvmField
     val numberFormat = NumberFormat.getInstance()
+    @JvmField
+    var selectedLight: BlockLight? = null
 
     init {
         numberFormat.setMaximumFractionDigits(2)
@@ -72,7 +72,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
         checkCount("Block lights", BlockLight.count, numBlockLights)
         checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.batches.size } })
         checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
-        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucentTexture == null) 0 else 1))
+        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
     }
 
     @JvmStatic
@@ -88,6 +88,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
             val light = Vibrancy.getBlockLightAt(hitResult.blockPos)
 
             if (light != null) {
+                selectedLight = light
                 graphics.tooltip(
                     Minecraft.getInstance().font,
                     buildList {
@@ -102,7 +103,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         }
 
                         add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solidDepthView, 0.25f))
+                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 0.25f))
+                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 0.25f))
 
                         add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },

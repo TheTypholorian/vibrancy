@@ -292,6 +292,9 @@ object Vibrancy : ClientModInitializer {
             EntityShadowBuffer.clear()
             allBlockLightStorages().forEach { it.collectDynamic() }
         }
+        LevelRenderEvents.END_MAIN.register {
+            VibrancyDebugInfo.selectedLight = null
+        }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
             val cameraPos = it.gameRenderer().mainCamera.position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)

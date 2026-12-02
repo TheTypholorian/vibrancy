@@ -1,5 +1,6 @@
 package net.typho.vibrancy.util
 
+import com.mojang.blaze3d.pipeline.TextureTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
 import com.mojang.blaze3d.textures.GpuTextureView
@@ -14,24 +15,14 @@ class ShadowMap(
     val name: String
 ) : AutoCloseable {
     @JvmField
-    val solidDepth = RenderSystem.getDevice().createTexture(
-        { "$name (solid)" },
-        GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING,
-        TextureFormat.DEPTH32,
-        width,
-        height,
-        1,
-        1
-    )
-    @JvmField
-    val solidDepthView = RenderSystem.getDevice().createTextureView(solidDepth)
-    var translucentTexture: TranslucentTexture? = null
+    val solid = TextureTarget("$name (solid)", width, height, true)
+    var translucent: TextureTarget? = null
         set(value) {
-            field?.close()
+            field?.destroyBuffers()
             field = value
         }
 
-    fun translucentLayerOrNew() = translucentTexture ?: TranslucentTexture().also { translucentTexture = it }
+    fun translucentOrNew() = translucent ?: TextureTarget("$name (translucent)", width, height, true).also { translucent = it }
 
     companion object {
         var count = 0
@@ -46,9 +37,8 @@ class ShadowMap(
 
     override fun close() {
         count--
-        solidDepthView.close()
-        solidDepth.close()
-        translucentTexture?.close()
+        solid.destroyBuffers()
+        translucent?.destroyBuffers()
     }
 
     inner class TranslucentTexture(
