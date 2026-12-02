@@ -59,59 +59,57 @@ class BlockLightStorage(
     }
 
     fun onSectionChanged(section: RenderSection) {
-        if (lights.isEmpty()) {
-            return
-        }
+        if (isSectionInBounds(section.chunkX, section.chunkY, section.chunkZ)) {
+            val old = mutableMapOf<BlockPos, BlockLight>()
 
-        val old = mutableMapOf<BlockPos, BlockLight>()
-
-        lights.values.removeIf { light ->
-            if (light.pos.x shr 4 == section.chunkX && light.pos.y shr 4 == section.chunkY && light.pos.z shr 4 == section.chunkZ) {
-                old[light.pos] = light
-                true
-            } else {
-                false
+            lights.values.removeIf { light ->
+                if (light.pos.x shr 4 == section.chunkX && light.pos.y shr 4 == section.chunkY && light.pos.z shr 4 == section.chunkZ) {
+                    old[light.pos] = light
+                    true
+                } else {
+                    false
+                }
             }
-        }
 
-        val chunk = Minecraft.getInstance().level!!.getChunk(section.chunkX, section.chunkZ)
+            val chunk = Minecraft.getInstance().level!!.getChunk(section.chunkX, section.chunkZ)
 
-        @Suppress("SENSELESS_COMPARISON")
-        if (chunk != null) {
-            val chunkSection = chunk.getSection(chunk.getSectionIndexFromSectionY(section.chunkY))
+            @Suppress("SENSELESS_COMPARISON")
+            if (chunk != null) {
+                val chunkSection = chunk.getSection(chunk.getSectionIndexFromSectionY(section.chunkY))
 
-            if (chunkSection != null) {
-                // might've added, removed, or not changed lights, so check them all
-                val lights = mutableSetOf<Pair<BlockPos, BlockState>>()
+                if (chunkSection != null) {
+                    // might've added, removed, or not changed lights, so check them all
+                    val lights = mutableSetOf<Pair<BlockPos, BlockState>>()
 
-                repeat(16) { x ->
-                    repeat(16) { y ->
-                        repeat(16) { z ->
-                            val state = chunkSection.getBlockState(x, y, z)
+                    repeat(16) { x ->
+                        repeat(16) { y ->
+                            repeat(16) { z ->
+                                val state = chunkSection.getBlockState(x, y, z)
 
-                            if (state.isRaytracedLight()) {
-                                lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
+                                if (state.isRaytracedLight()) {
+                                    lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
+                                }
                             }
                         }
                     }
-                }
 
-                for ((pos, state) in lights) {
-                    val oldLight = old[pos]
+                    for ((pos, state) in lights) {
+                        val oldLight = old[pos]
 
-                    this.lights[pos] = if (oldLight?.state == state) {
-                        old.remove(pos)
-                        oldLight
-                    } else BlockLight(pos, state)
+                        this.lights[pos] = if (oldLight?.state == state) {
+                            old.remove(pos)
+                            oldLight
+                        } else BlockLight(pos, state)
+                    }
                 }
             }
+
+            old.forEach { (pos, light) -> light.close() }
         }
 
-        old.forEach { (pos, light) -> light.close() }
-
-        val rangeX = (section.originX - BlockLight.LIGHT_RADIUS)..(section.originX + BlockLight.LIGHT_RADIUS)
-        val rangeY = (section.originY - BlockLight.LIGHT_RADIUS)..(section.originY + BlockLight.LIGHT_RADIUS)
-        val rangeZ = (section.originZ - BlockLight.LIGHT_RADIUS)..(section.originZ + BlockLight.LIGHT_RADIUS)
+        val rangeX = (section.originX - BlockLight.LIGHT_RADIUS)..(section.originX + 16 + BlockLight.LIGHT_RADIUS)
+        val rangeY = (section.originY - BlockLight.LIGHT_RADIUS)..(section.originY + 16 + BlockLight.LIGHT_RADIUS)
+        val rangeZ = (section.originZ - BlockLight.LIGHT_RADIUS)..(section.originZ + 16 + BlockLight.LIGHT_RADIUS)
 
         lights.values.forEach { light ->
             if (light.pos.x in rangeX && light.pos.y in rangeY && light.pos.z in rangeZ) {
@@ -120,6 +118,8 @@ class BlockLightStorage(
             }
         }
     }
+
+    fun isSectionInBounds(x: Int, y: Int, z: Int) = x in (region.chunkX until region.chunkX + RenderRegion.REGION_WIDTH) && y in (region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT) && z in (region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH)
 
     fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, sectionManager: RenderSectionManager) {
         lightsRendered = 0
@@ -172,6 +172,17 @@ class BlockLightStorage(
                 "u_BlockTex",
                 @Suppress("DEPRECATION")
                 Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
+                RenderSystem.getSamplerCache().getSampler(
+                    AddressMode.CLAMP_TO_EDGE,
+                    AddressMode.CLAMP_TO_EDGE,
+                    FilterMode.NEAREST,
+                    FilterMode.NEAREST,
+                    true
+                )
+            )
+            pass.bindTexture(
+                "u_MaterialTex",
+                Minecraft.getInstance().textureManager.getTexture(Vibrancy.materialAtlasLocation).textureView,
                 RenderSystem.getSamplerCache().getSampler(
                     AddressMode.CLAMP_TO_EDGE,
                     AddressMode.CLAMP_TO_EDGE,

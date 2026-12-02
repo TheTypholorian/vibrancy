@@ -9,6 +9,9 @@ import com.mojang.blaze3d.platform.DestFactor
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.platform.SourceFactor
 import com.mojang.blaze3d.shaders.UniformType
+import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.textures.GpuTexture
+import com.mojang.blaze3d.textures.TextureFormat
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import com.mojang.blaze3d.vertex.VertexFormat
 import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexAttributeFormat
@@ -102,6 +105,7 @@ object Vibrancy : ClientModInitializer {
             .withFragmentShader(id("point_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
+            .withSampler("u_MaterialTex")
             .withSampler("u_ShadowTex")
             .withSampler("u_TranslucentColorTex")
             .withSampler("u_TranslucentDepthTex")
@@ -121,6 +125,7 @@ object Vibrancy : ClientModInitializer {
             .withFragmentShader(id("point_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
+            .withSampler("u_MaterialTex")
             .withSampler("u_ShadowTex")
             .withSampler("u_TranslucentColorTex")
             .withSampler("u_TranslucentDepthTex")
@@ -165,6 +170,17 @@ object Vibrancy : ClientModInitializer {
             .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
             .build()
     )
+    val emptyTexture by lazy {
+        RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(
+            "Empty texture",
+            GpuTexture.USAGE_TEXTURE_BINDING,
+            TextureFormat.RGBA8,
+            1,
+            1,
+            1,
+            1
+        ))
+    }
 
     var sectionsChangedThisFrame = 0
         private set

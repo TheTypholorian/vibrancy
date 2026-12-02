@@ -102,7 +102,7 @@ open class BlockLight(
 
     // dirt
     @JvmField
-    var collectDirty = 0
+    var collectDirty = COLLECT_DIRTY_TO_SECTION_CHANGE
     @JvmField
     var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
 
@@ -604,6 +604,11 @@ open class BlockLight(
             pass.bindTexture(
                 "u_BlockTex",
                 Minecraft.getInstance().textureManager.getTexture(texture).textureView,
+                materialSampler
+            )
+            pass.bindTexture(
+                "u_MaterialTex",
+                Vibrancy.getOverlayTexture(texture, "material", false)?.textureView ?: Vibrancy.emptyTexture,
                 materialSampler
             )
 
