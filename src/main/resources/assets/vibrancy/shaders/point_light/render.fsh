@@ -35,7 +35,7 @@ void main() {
     vec3 cameraToFrag = alignedPosition - u_CameraPos;
     vec3 reflected = normalize(reflect(cameraToFrag, v_Normal)) * fragToLightDistance;
     float specularDistance = distance(fragToLight, reflected);
-    float specularMultiplier = 0.25 + 2 * exp(-specularDistance) * texture(u_MaterialTex, v_TexCoord).r;
+    float specularMultiplier = 1 + 2 * exp(-specularDistance) * texture(u_MaterialTex, v_TexCoord).r;
 
     vec4 color = vec4(clamp(1 - fragToLightDistance / lightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(-v_Position))) * specularMultiplier * lightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
 

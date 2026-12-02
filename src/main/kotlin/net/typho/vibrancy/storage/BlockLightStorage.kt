@@ -50,7 +50,7 @@ class BlockLightStorage(
 
     fun clearAllCachedBatches() {
         lights.forEach { (pos, light) ->
-            light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR
+            light.collectDirty = true
         }
     }
 
@@ -113,7 +113,7 @@ class BlockLightStorage(
 
         lights.values.forEach { light ->
             if (light.pos.x in rangeX && light.pos.y in rangeY && light.pos.z in rangeZ) {
-                light.collectDirty = light.collectDirty or BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE
+                light.collectDirty = true
                 light.generateDirty = true
             }
         }
@@ -127,18 +127,10 @@ class BlockLightStorage(
         lightsUpdated = 0
 
         lights.values.forEach { light ->
-            if (light.collectDirty != 0) {
+            if (light.collectDirty) {
                 light.collect()
-
-                if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_BATCH_CLEAR) != 0) {
-                    light.numCollectsToBatchClear++
-                }
-
-                if ((light.collectDirty and BlockLight.COLLECT_DIRTY_TO_SECTION_CHANGE) != 0) {
-                    light.numCollectsToSectionChange++
-                }
-
-                light.collectDirty = 0
+                light.collectDirty = false
+                light.numCollects++
                 lightsCollected++
             }
 

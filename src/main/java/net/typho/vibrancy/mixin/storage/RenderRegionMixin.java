@@ -5,6 +5,8 @@ import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch;
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing;
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
+import net.caffeinemc.mods.sodium.client.render.chunk.compile.BuilderTaskOutput;
+import net.caffeinemc.mods.sodium.client.render.chunk.compile.ChunkBuildOutput;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
@@ -13,6 +15,7 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.typho.vibrancy.SkyLight;
+import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor;
 import net.typho.vibrancy.storage.BlockLightStorage;
 import net.typho.vibrancy.ext.RenderRegionExt;
@@ -166,5 +169,16 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
 
         vibrancy$skyLightBatchMask = visMask;
         return vibrancy$skyLightBatch;
+    }
+
+    @Inject(
+            method = "addSection",
+            at = @At("TAIL")
+    )
+    private void addSection(
+            RenderSection section,
+            CallbackInfo ci
+    ) {
+        Vibrancy.onSectionAdded(section);
     }
 }

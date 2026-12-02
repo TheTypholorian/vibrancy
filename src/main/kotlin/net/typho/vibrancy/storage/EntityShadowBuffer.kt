@@ -14,6 +14,8 @@ import net.caffeinemc.mods.sodium.api.memory.MemoryIntrinsics
 import net.caffeinemc.mods.sodium.api.util.ColorABGR
 import net.caffeinemc.mods.sodium.api.util.ColorARGB
 import net.caffeinemc.mods.sodium.api.util.NormI8
+import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter
+import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializerRegistry
 import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
 import net.caffeinemc.mods.sodium.mixin.core.GlBufferAccessor
 import net.minecraft.client.Minecraft
@@ -33,6 +35,8 @@ import org.lwjgl.opengl.GL20.glEnableVertexAttribArray
 import org.lwjgl.opengl.GL20.glVertexAttribPointer
 import org.lwjgl.opengl.GL30.glGenVertexArrays
 import org.lwjgl.opengl.GL30.glVertexAttribIPointer
+import org.lwjgl.system.MemoryStack
+import org.lwjgl.system.MemoryUtil
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
@@ -94,6 +98,20 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
     private val entities = mutableMapOf<Entity, RenderInfo?>()
     private val blockEntities = mutableMapOf<BlockPos, RenderInfo?>()
 
+    private fun ensureCapacity(bytes: Int) {
+        if (bytes >= vertexBuffer.size()) {
+            val quads = bytes / STRIDE / 4
+            val newSize = (quadCapacity * 2).coerceAtLeast(quads)
+            println("Resizing vibrancy entity shadow buffer to $newSize quads")
+            indexBuffer.close()
+            vertexBufferMap.close()
+            val old = vertexBuffer
+            resize(newSize)
+            RenderSystem.getDevice().createCommandEncoder().copyToBuffer(old.slice(), vertexBuffer.slice(0L, old.size()))
+            old.close()
+        }
+    }
+
     object Outline : OutlineBufferSource() {
         override fun getBuffer(renderType: RenderType): VertexConsumer {
             return this@EntityShadowBuffer.getBuffer(renderType)
@@ -117,7 +135,7 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
         val vertexOffset: Int = index / STRIDE,
         @JvmField
         var vertexCount: Int = 0
-    ) : VertexConsumer {
+    ) : VertexConsumer, VertexBufferWriter {
         // if there are vertex attributes that need flushing
         var isWritingVertex = false
             private set
@@ -137,12 +155,20 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
             }
         }
 
+        override fun push(
+            stack: MemoryStack,
+            ptr: Long,
+            count: Int,
+            format: VertexFormat
+        ) {
+            ensureCapacity(index + count * STRIDE)
+            VertexSerializerRegistry.instance()
+                .get(format, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
+                .serialize(ptr, MemoryUtil.memAddress(vertexBufferMap.data(), index), count)
+        }
+
         private fun finishVertex0() {
             checkIfOverlapped()
-            vertexCounter = (vertexCounter + 1) % 4
-            index += STRIDE
-            isWritingVertex = false
-            vertexCount++
 
             if (fillInColor) {
                 vertexBufferMap.data().putInt(index - STRIDE + COLOR_OFFSET, 0xFFFFFFFF.toInt())
@@ -151,17 +177,17 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
             if (calculateNormals && vertexCounter == 3) {
                 val data = vertexBufferMap.data()
 
-                val x0 = data.getFloat(index - STRIDE * 4 + POSITION_OFFSET)
-                val y0 = data.getFloat(index - STRIDE * 4 + POSITION_OFFSET + 4)
-                val z0 = data.getFloat(index - STRIDE * 4 + POSITION_OFFSET + 8)
+                val x0 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET)
+                val y0 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 4)
+                val z0 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 8)
 
-                val x1 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET)
-                val y1 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 4)
-                val z1 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 8)
+                val x1 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET)
+                val y1 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET + 4)
+                val z1 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET + 8)
 
-                val x2 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET)
-                val y2 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET + 4)
-                val z2 = data.getFloat(index - STRIDE * 2 + POSITION_OFFSET + 8)
+                val x2 = data.getFloat(index - STRIDE + POSITION_OFFSET)
+                val y2 = data.getFloat(index - STRIDE + POSITION_OFFSET + 4)
+                val z2 = data.getFloat(index - STRIDE + POSITION_OFFSET + 8)
 
                 val nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0)
                 val ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0)
@@ -171,22 +197,19 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
 
                 if (len != 0f) {
                     val norm = NormI8.pack(nx / len, ny / len, nz / len)
-                    data.putInt(index - STRIDE * 4 + NORMAL_OFFSET, norm)
                     data.putInt(index - STRIDE * 3 + NORMAL_OFFSET, norm)
                     data.putInt(index - STRIDE * 2 + NORMAL_OFFSET, norm)
                     data.putInt(index - STRIDE + NORMAL_OFFSET, norm)
+                    data.putInt(index + NORMAL_OFFSET, norm)
                 }
             }
 
-            if (index >= vertexBuffer.size()) {
-                println("Resizing vibrancy entity shadow buffer to ${quadCapacity * 2} quads")
-                indexBuffer.close()
-                vertexBufferMap.close()
-                val old = vertexBuffer
-                resize(quadCapacity * 2)
-                RenderSystem.getDevice().createCommandEncoder().copyToBuffer(old.slice(), vertexBuffer.slice(0L, old.size()))
-                old.close()
-            }
+            vertexCounter = (vertexCounter + 1) % 4
+            index += STRIDE
+            isWritingVertex = false
+            vertexCount++
+
+            ensureCapacity(index)
         }
 
         override fun addVertex(

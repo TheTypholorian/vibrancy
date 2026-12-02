@@ -6,6 +6,7 @@ import com.mojang.blaze3d.pipeline.DepthStencilState
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.platform.CompareOp
 import com.mojang.blaze3d.platform.DestFactor
+import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.platform.SourceFactor
 import com.mojang.blaze3d.shaders.UniformType
@@ -21,8 +22,10 @@ import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
@@ -181,6 +184,12 @@ object Vibrancy : ClientModInitializer {
             1
         ))
     }
+    @JvmField
+    val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
+        "key.vibrancy.debug.reload_selected_light",
+        InputConstants.KEY_F8,
+        KeyMapping.Category.DEBUG
+    ))
 
     var sectionsChangedThisFrame = 0
         private set
@@ -264,6 +273,12 @@ object Vibrancy : ClientModInitializer {
 
     @JvmStatic
     fun allBlockLightStorages() = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()?.regions?.loadedRegions?.mapNotNull { (it as RenderRegionExt).`vibrancy$getBlockLightStorage`() } ?: listOf()
+
+    @JvmStatic
+    fun onSectionAdded(section: RenderSection) {
+        sectionsChangedThisFrame++
+        allBlockLightStorages().forEach { it.onSectionChanged(section) }
+    }
 
     @JvmStatic
     fun onSectionChanged(section: RenderSection) {

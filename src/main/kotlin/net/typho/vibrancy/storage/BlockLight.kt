@@ -72,9 +72,6 @@ open class BlockLight(
         const val TEXTURE_SIZE = 144
         const val LIGHT_RADIUS = 16 // TODO
 
-        const val COLLECT_DIRTY_TO_BATCH_CLEAR = 0b1
-        const val COLLECT_DIRTY_TO_SECTION_CHANGE = 0b10
-
         // TODO make a better way to create a depth-only fbo that doesn't cause memory leaks
         @JvmField
         val dummyColorShadowMap = RenderSystem.getDevice().createTexture(
@@ -94,15 +91,13 @@ open class BlockLight(
 
     // debug info
     @JvmField
-    var numCollectsToBatchClear = 0
-    @JvmField
-    var numCollectsToSectionChange = 0
+    var numCollects = 0
     @JvmField
     var numGenerates = 0
 
     // dirt
     @JvmField
-    var collectDirty = COLLECT_DIRTY_TO_SECTION_CHANGE
+    var collectDirty = true
     @JvmField
     var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
 

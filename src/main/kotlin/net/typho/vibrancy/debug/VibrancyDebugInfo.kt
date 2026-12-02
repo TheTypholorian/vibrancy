@@ -53,10 +53,9 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Sections (this frame): ${Vibrancy.sectionsChangedThisFrame}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
-        val avgCollectsToBatchClear = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollectsToBatchClear } }.average()
-        val avgCollectsToSectionChange = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollectsToSectionChange } }.average()
+        val avgCollects = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollects } }.average()
         val avgGenerates = allBlockLightStorages.flatMap { it.lights.values.map { it.numGenerates } }.average()
-        displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollectsToBatchClear)},${numberFormat.format(avgCollectsToSectionChange)})")
+        displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollects)})")
         displayer.addToGroup(group, "- Generated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgGenerates)})")
         displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
 
@@ -95,7 +94,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(line("Point Light at x=${light.pos.x}, y=${light.pos.y}, z=${light.pos.z}"))
                         add(line(Component.literal("- Block: ").append(light.state.block.name)))
                         add(line("- Crosses ${light.sections.size} region(s), ${light.sections.values.sumOf { it.size }} section(s)"))
-                        add(line("- Collected ${light.numCollectsToBatchClear},${light.numCollectsToSectionChange} times${if (light.collectDirty != 0) " (dirty)" else ""}"))
+                        add(line("- Collected ${light.numCollects} times${if (light.collectDirty) " (dirty)" else ""}"))
                         add(line("- Generated ${light.numGenerates} times${if (light.generateDirty) " (dirty)" else ""}"))
 
                         if (light.animatedTextures.isNotEmpty()) {
@@ -104,12 +103,19 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
                         add(line("Shadow Map:"))
                         add(ShadowMapTooltipComponent(light.shadowMap.solidDepthView, 0.25f))
+
+                        add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
                     DefaultTooltipPositioner.INSTANCE,
                     null
                 )
+
+                while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
+                    light.collectDirty = true
+                    light.generateDirty = true
+                }
             }
         } else if (SkyLight.isRendered) {
             val lookAngle = Minecraft.getInstance().cameraEntity?.lookAngle?.toVector3f()

@@ -68,7 +68,6 @@ public class AtlasManagerMixin {
             @Local ResourceManager resourceManager
     ) {
         original.call(CollectionsKt.filter(instance, stitch -> !stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)), consumer);
-        // TODO stitch vibrancy atlases
 
         CollectionsKt.filter(instance, stitch -> stitch.entry().config().definitionLocation().getNamespace().equals(Vibrancy.MOD_ID)).forEach(pending -> {
             SpriteResourceLoader resourceLoader = SpriteResourceLoader.create(pending.entry().config().additionalMetadata());
