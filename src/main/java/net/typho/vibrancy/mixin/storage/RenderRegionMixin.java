@@ -5,8 +5,6 @@ import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch;
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing;
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
-import net.caffeinemc.mods.sodium.client.render.chunk.compile.BuilderTaskOutput;
-import net.caffeinemc.mods.sodium.client.render.chunk.compile.ChunkBuildOutput;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
@@ -58,6 +56,26 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     @Override
     public BlockLightStorage vibrancy$getBlockLightStorage() {
         return vibrancy$blockLightStorage;
+    }
+
+    @Inject(
+            method = "clearAllCachedBatches",
+            at = @At("TAIL")
+    )
+    private void clearAllCachedBatches(CallbackInfo ci) {
+        vibrancy$skyLightShadowBatch.clear();
+        vibrancy$skyLightBatch.clear();
+    }
+
+    @Inject(
+            method = "clearCachedBatchFor",
+            at = @At("TAIL")
+    )
+    private void clearCachedBatchFor(TerrainRenderPass pass, CallbackInfo ci) {
+        if (SkyLight.solidPasses.contains(pass)) {
+            vibrancy$skyLightShadowBatch.clear();
+            vibrancy$skyLightBatch.clear();
+        }
     }
 
     @Inject(

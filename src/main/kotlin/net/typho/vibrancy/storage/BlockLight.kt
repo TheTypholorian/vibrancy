@@ -1,7 +1,7 @@
 package net.typho.vibrancy.storage
 
-import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.opengl.GlRenderPass
+import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.pipeline.TextureTarget
@@ -38,26 +38,15 @@ import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
-import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
-import net.typho.vibrancy.mixin.render.RenderPassAccessor
-import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
+import net.typho.vibrancy.mixin.render.*
 import net.typho.vibrancy.storage.EntityShadowBuffer.condense
 import net.typho.vibrancy.util.ShadowMap
-import org.lwjgl.opengl.GL11.GL_BACK
-import org.lwjgl.opengl.GL11.GL_FRONT
-import org.lwjgl.opengl.GL11.GL_TRIANGLES
-import org.lwjgl.opengl.GL11.glCullFace
-import org.lwjgl.opengl.GL20.glGetUniformLocation
-import org.lwjgl.opengl.GL20.glUniform3f
-import org.lwjgl.opengl.GL20.glUniform3i
+import org.lwjgl.opengl.GL11.*
+import org.lwjgl.opengl.GL20.*
 import org.lwjgl.opengl.GL30.glUniform1ui
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import java.nio.BufferOverflowException
-import java.util.OptionalDouble
-import java.util.OptionalInt
-import kotlin.collections.component2
+import java.util.*
 
 open class BlockLight(
     @JvmField

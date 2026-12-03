@@ -5,11 +5,7 @@ import com.mojang.blaze3d.opengl.GlConst
 import com.mojang.blaze3d.opengl.GlConst.GL_ARRAY_BUFFER
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.PoseStack
-import com.mojang.blaze3d.vertex.VertexConsumer
-import com.mojang.blaze3d.vertex.VertexFormat
-import com.mojang.blaze3d.vertex.VertexFormatElement
+import com.mojang.blaze3d.vertex.*
 import net.caffeinemc.mods.sodium.api.memory.MemoryIntrinsics
 import net.caffeinemc.mods.sodium.api.util.ColorABGR
 import net.caffeinemc.mods.sodium.api.util.ColorARGB
@@ -161,10 +157,16 @@ object EntityShadowBuffer : MeWhenNullabilityProblem() {
             count: Int,
             format: VertexFormat
         ) {
-            ensureCapacity(index + count * STRIDE)
+            val endIndex = index + count * STRIDE
+            ensureCapacity(endIndex)
             VertexSerializerRegistry.instance()
                 .get(format, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
                 .serialize(ptr, MemoryUtil.memAddress(vertexBufferMap.data(), index), count)
+
+            vertexCounter = (vertexCounter + count) % 4
+            index = endIndex
+            isWritingVertex = false
+            vertexCount += count
         }
 
         private fun finishVertex0() {

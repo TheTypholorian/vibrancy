@@ -289,6 +289,8 @@ object Vibrancy : ClientModInitializer {
     override fun onInitializeClient() {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
+        }
+        LevelRenderEvents.END_EXTRACTION.register {
             EntityShadowBuffer.clear()
             allBlockLightStorages().forEach { it.collectDynamic() }
         }
