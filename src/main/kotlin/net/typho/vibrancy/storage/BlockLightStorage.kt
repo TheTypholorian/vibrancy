@@ -1,13 +1,12 @@
 package net.typho.vibrancy.storage
 
+import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
-import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
-import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
@@ -20,10 +19,11 @@ import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
+import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
+import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import org.joml.Vector3i
-import java.util.OptionalDouble
-import java.util.OptionalInt
-import kotlin.use
+import java.util.*
 
 class BlockLightStorage(
     @JvmField
@@ -32,6 +32,9 @@ class BlockLightStorage(
     companion object {
         @JvmStatic
         fun BlockState.isRaytracedLight() = lightEmission >= 8 && !`is`(Blocks.LAVA) && !`is`(Blocks.CAVE_VINES) && !`is`(Blocks.CAVE_VINES_PLANT) // TODO
+
+        @JvmStatic
+        fun BlockState.isSubtleLight() = lightEmission > 0 && !isRaytracedLight()
     }
 
     @JvmField
@@ -45,6 +48,13 @@ class BlockLightStorage(
     @JvmField
     var lightsUpdated = 0
 
+    @JvmField
+    var subtleLightsRendered = 0
+    @JvmField
+    var subtleLightsCollected = 0
+    @JvmField
+    var subtleLightsUpdated = 0
+
     override fun close() {
         lights.values.forEach { it.close() }
         lights.clear()
@@ -57,7 +67,7 @@ class BlockLightStorage(
             light.collectDirty = true
         }
         subtleLights.forEach { (pos, section) ->
-            section.batchDirty = true
+            section.collectDirty = true
         }
     }
 
@@ -88,13 +98,15 @@ class BlockLightStorage(
                     // might've added, removed, or not changed lights, so check them all
                     val lights = mutableSetOf<Pair<BlockPos, BlockState>>()
 
-                    repeat(16) { x ->
-                        repeat(16) { y ->
-                            repeat(16) { z ->
-                                val state = chunkSection.getBlockState(x, y, z)
+                    if (chunkSection.maybeHas { it.isRaytracedLight() }) {
+                        repeat(16) { x ->
+                            repeat(16) { y ->
+                                repeat(16) { z ->
+                                    val state = chunkSection.getBlockState(x, y, z)
 
-                                if (state.isRaytracedLight()) {
-                                    lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
+                                    if (state.isRaytracedLight()) {
+                                        lights.add(BlockPos(x + section.originX, y + section.originY, z + section.originZ) to state)
+                                    }
                                 }
                             }
                         }
@@ -107,6 +119,19 @@ class BlockLightStorage(
                             old.remove(pos)
                             oldLight
                         } else BlockLight(pos, state)
+                    }
+
+                    // TODO neighbors
+                    if (chunkSection.maybeHas { it.isSubtleLight() }) {
+                        val light = subtleLights[section.position]
+
+                        if (light != null) {
+                            if (light.section !== section) {
+                                light.section = section
+                            }
+                        } else {
+                            subtleLights[section.position] = SubtleLightSection(section)
+                        }
                     }
                 }
             }
@@ -121,7 +146,7 @@ class BlockLightStorage(
         lights.values.forEach { light ->
             if (light.pos.x in rangeX && light.pos.y in rangeY && light.pos.z in rangeZ) {
                 light.collectDirty = true
-                light.generateDirty = true
+                light.updateDirty = true
             }
         }
 
@@ -129,8 +154,8 @@ class BlockLightStorage(
             for (y in rangeY) {
                 for (z in rangeZ) {
                     subtleLights[SectionPos.of(x, y, z)]?.let {
-                        it.batchDirty = true
-                        it.textureDirty = true
+                        it.collectDirty = true
+                        it.updateDirty = true
                     }
                 }
             }
@@ -139,7 +164,7 @@ class BlockLightStorage(
 
     fun isSectionInBounds(x: Int, y: Int, z: Int) = x in (region.chunkX until region.chunkX + RenderRegion.REGION_WIDTH) && y in (region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT) && z in (region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH)
 
-    fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, sectionManager: RenderSectionManager) {
+    fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport) {
         lightsRendered = 0
         lightsCollected = 0
         lightsUpdated = 0
@@ -153,21 +178,41 @@ class BlockLightStorage(
             }
 
             if (light.animatedTextures.isNotEmpty() && Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
-                light.generateShadowMap()
+                light.updateShadowMap()
                 lightsUpdated++
 
-                if (light.generateDirty) {
-                    light.generateDirty = false
-                    light.numGenerates++
+                if (light.updateDirty) {
+                    light.updateDirty = false
+                    light.numUpdates++
                 }
-            } else if (light.generateDirty) {
-                light.generateShadowMap()
-                light.generateDirty = false
-                light.numGenerates++
+            } else if (light.updateDirty) {
+                light.updateShadowMap()
+                light.updateDirty = false
+                light.numUpdates++
                 lightsUpdated++
             }
 
-            light.generateDynamicShadowMap(camera)
+            light.updateDynamicShadowMap(camera)
+        }
+
+        subtleLightsRendered = 0
+        subtleLightsCollected = 0
+        subtleLightsUpdated = 0
+
+        subtleLights.values.forEach { section ->
+            if (section.collectDirty) {
+                section.collect()
+                section.collectDirty = false
+                section.numCollects++
+                subtleLightsCollected++
+            }
+
+            if (section.updateDirty) {
+                section.update()
+                section.updateDirty = false
+                section.numUpdates++
+                subtleLightsUpdated++
+            }
         }
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
@@ -208,8 +253,51 @@ class BlockLightStorage(
                     .uniformBuffer
             )
             lights.values.forEach {
-                if (it.render(pass, camera, viewport, sectionManager)) {
+                if (it.render(pass, camera, viewport)) {
                     lightsRendered++
+                }
+            }
+        }
+
+        RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+            { "Render subtle lights" },
+            target.colorTextureView!!,
+            OptionalInt.empty(),
+            target.depthTextureView!!,
+            OptionalDouble.empty()
+        ).use { pass ->
+            pass.setPipeline(Vibrancy.subtleLightRenderPipeline)
+            pass.bindTexture(
+                "u_BlockTex",
+                @Suppress("DEPRECATION")
+                Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
+                RenderSystem.getSamplerCache().getSampler(
+                    AddressMode.CLAMP_TO_EDGE,
+                    AddressMode.CLAMP_TO_EDGE,
+                    FilterMode.NEAREST,
+                    FilterMode.NEAREST,
+                    true
+                )
+            )
+            pass.setUniform(
+                "u_Globals",
+                (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
+                    .`vibrancy$uniformBufferManager`()
+                    .uniformBuffer
+            )
+
+            pass as RenderPassAccessor
+            val backend = pass.`vibrancy$backend`()
+            backend as GlRenderPass
+            backend as GlRenderPassAccessor
+            val encoder = backend.`vibrancy$encoder`()
+            encoder as GlCommandEncoderAccessor
+
+            if (encoder.`vibrancy$trySetup`(backend, listOf())) {
+                subtleLights.values.forEach {
+                    if (it.render(pass, camera, viewport)) {
+                        subtleLightsRendered++
+                    }
                 }
             }
         }
@@ -237,8 +325,7 @@ class BlockLightStorage(
                     .uniformBuffer
             )
             lights.values.forEach {
-                if (it.renderDynamic(pass, camera)) {
-                }
+                it.renderDynamic(pass, camera)
             }
         }
     }

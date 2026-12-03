@@ -49,8 +49,8 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     )
     private void init(int x, int y, int z, ArenaAggregator arenaAggregator, CallbackInfo ci) {
         vibrancy$blockLightStorage = new BlockLightStorage((RenderRegion) (Object) this);
-        vibrancy$skyLightShadowBatch = new MultiDrawBatch(SkyLight.solidPasses.size() * ModelQuadFacing.COUNT * 256);
-        vibrancy$skyLightBatch = new MultiDrawBatch(SkyLight.solidPasses.size() * ModelQuadFacing.COUNT * 256);
+        vibrancy$skyLightShadowBatch = new MultiDrawBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
+        vibrancy$skyLightBatch = new MultiDrawBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
     }
 
     @Override
@@ -72,7 +72,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             at = @At("TAIL")
     )
     private void clearCachedBatchFor(TerrainRenderPass pass, CallbackInfo ci) {
-        if (SkyLight.solidPasses.contains(pass)) {
+        if (Vibrancy.solidPasses.contains(pass)) {
             vibrancy$skyLightShadowBatch.clear();
             vibrancy$skyLightBatch.clear();
         }
@@ -119,7 +119,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
 
         vibrancy$skyLightShadowBatch.isFilled = true;
 
-        for (TerrainRenderPass pass : SkyLight.solidPasses) {
+        for (TerrainRenderPass pass : Vibrancy.solidPasses) {
             SectionRenderDataStorage storage = getStorage(pass);
 
             if (storage == null) {
@@ -157,7 +157,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
 
         BlockPos cameraPos = Minecraft.getInstance().gameRenderer.getMainCamera().blockPosition();
 
-        for (TerrainRenderPass pass : SkyLight.solidPasses) {
+        for (TerrainRenderPass pass : Vibrancy.solidPasses) {
             SectionRenderDataStorage storage = getStorage(pass);
 
             if (storage == null) {

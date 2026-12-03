@@ -61,7 +61,7 @@ object SkyLight {
     var lightColor = Vector4f(0f)
         private set
 
-    fun generateShadowMap(
+    fun updateShadowMap(
         camera: CameraTransform,
         sectionManager: RenderSectionManager,
         skyMatrix: Matrix4f,
@@ -71,7 +71,7 @@ object SkyLight {
         vararg passes: TerrainRenderPass
     ) {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            { "Generate sky light $name shadow map" },
+            { "Update sky light $name shadow map" },
             target.colorTextureView!!,
             OptionalInt.of(0),
             target.depthTextureView!!,
@@ -210,9 +210,9 @@ object SkyLight {
         visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        generateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
+        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
         val translucent = shadowMap.translucentOrNew()
-        generateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", DefaultTerrainRenderPasses.TRANSLUCENT)
+        updateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", DefaultTerrainRenderPasses.TRANSLUCENT)
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Render sky light" },

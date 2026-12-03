@@ -4,11 +4,7 @@ import com.mojang.blaze3d.pipeline.BlendFunction
 import com.mojang.blaze3d.pipeline.ColorTargetState
 import com.mojang.blaze3d.pipeline.DepthStencilState
 import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.platform.CompareOp
-import com.mojang.blaze3d.platform.DestFactor
-import com.mojang.blaze3d.platform.InputConstants
-import com.mojang.blaze3d.platform.NativeImage
-import com.mojang.blaze3d.platform.SourceFactor
+import com.mojang.blaze3d.platform.*
 import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
@@ -37,7 +33,6 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
-import net.minecraft.world.level.block.entity.SkullBlockEntity.animation
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
@@ -136,6 +131,22 @@ object Vibrancy : ClientModInitializer {
             .withSampler("u_TranslucentColorTex")
             .withSampler("u_TranslucentDepthTex")
             .withSampler("u_DynamicShadowTex")
+            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withCull(true)
+            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
+            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
+            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
+            .build()
+    )
+
+    @JvmField
+    val subtleLightRenderPipeline = RenderPipelines.register(
+        RenderPipeline.builder()
+            .withLocation(id("subtle_light/render"))
+            .withVertexShader(id("subtle_light/render"))
+            .withFragmentShader(id("subtle_light/render"))
+            .withShaderDefine("USE_VERTEX_COMPRESSION")
+            .withSampler("u_BlockTex")
             .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
             .withCull(true)
             .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
@@ -315,9 +326,8 @@ object Vibrancy : ClientModInitializer {
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().mainRenderTarget
             val viewport = (it.gameRenderer().mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
-            val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
 
-            allBlockLightStorages().forEach { it.render(camera, target, viewport, sectionManager) }
+            allBlockLightStorages().forEach { it.render(camera, target, viewport) }
             SkyLight.render(camera, target)
         }
         // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here

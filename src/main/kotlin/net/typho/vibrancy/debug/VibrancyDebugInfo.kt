@@ -39,6 +39,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         val group = Vibrancy.id("group")
         val numBlockLights = allBlockLightStorages.sumOf { it.lights.size }
+        val numSubtleLights = allBlockLightStorages.sumOf { it.subtleLights.size }
         val numberFormat = NumberFormat.getInstance()
 
         fun checkCount(type: String, `actual`: Int, expected: Int) {
@@ -54,10 +55,17 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
         val avgCollects = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollects } }.average()
-        val avgGenerates = allBlockLightStorages.flatMap { it.lights.values.map { it.numGenerates } }.average()
+        val avgUpdates = allBlockLightStorages.flatMap { it.lights.values.map { it.numUpdates } }.average()
         displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollects)})")
-        displayer.addToGroup(group, "- Generated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgGenerates)})")
+        displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgUpdates)})")
         displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
+
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")
+        val avgSubtleCollects = allBlockLightStorages.flatMap { it.subtleLights.values.map { it.numCollects } }.average()
+        val avgSubtleUpdates = allBlockLightStorages.flatMap { it.subtleLights.values.map { it.numUpdates } }.average()
+        displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.subtleLightsCollected }} (avg. ${numberFormat.format(avgSubtleCollects)})")
+        displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.subtleLightsUpdated }} (avg. ${numberFormat.format(avgSubtleUpdates)})")
+        displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.subtleLightsRendered }}/$numSubtleLights")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
 
@@ -96,7 +104,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(line(Component.literal("- Block: ").append(light.state.block.name)))
                         add(line("- Crosses ${light.sections.size} region(s), ${light.sections.values.sumOf { it.size }} section(s)"))
                         add(line("- Collected ${light.numCollects} times${if (light.collectDirty) " (dirty)" else ""}"))
-                        add(line("- Generated ${light.numGenerates} times${if (light.generateDirty) " (dirty)" else ""}"))
+                        add(line("- Updated ${light.numUpdates} times${if (light.updateDirty) " (dirty)" else ""}"))
 
                         if (light.animatedTextures.isNotEmpty()) {
                             add(line("- ${light.animatedTextures.size} animated texture(s)"))
@@ -117,7 +125,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                 // TODO buffers
                 while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
                     light.collectDirty = true
-                    light.generateDirty = true
+                    light.updateDirty = true
                 }
             }
         } else if (SkyLight.isRendered) {

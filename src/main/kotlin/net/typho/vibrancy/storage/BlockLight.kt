@@ -1,11 +1,6 @@
 package net.typho.vibrancy.storage
 
-import com.mojang.blaze3d.opengl.GlRenderPass
-import com.mojang.blaze3d.opengl.GlSampler
-import com.mojang.blaze3d.opengl.GlStateManager
-import com.mojang.blaze3d.opengl.GlTexture
-import com.mojang.blaze3d.opengl.GlTextureView
-import com.mojang.blaze3d.opengl.Uniform
+import com.mojang.blaze3d.opengl.*
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.pipeline.TextureTarget
@@ -23,7 +18,6 @@ import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
-import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
@@ -31,7 +25,6 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
-import net.minecraft.client.gui.components.ImageWidget.texture
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
@@ -43,7 +36,10 @@ import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.mixin.render.*
+import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
+import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
+import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
+import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import net.typho.vibrancy.storage.EntityShadowBuffer.condense
 import net.typho.vibrancy.util.ShadowMap
 import org.lwjgl.opengl.GL11.*
@@ -85,13 +81,13 @@ open class BlockLight(
     @JvmField
     var numCollects = 0
     @JvmField
-    var numGenerates = 0
+    var numUpdates = 0
 
     // dirt
     @JvmField
     var collectDirty = true
     @JvmField
-    var generateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
+    var updateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
 
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
@@ -236,12 +232,12 @@ open class BlockLight(
             )
         }
 
-        generateDirty = true
+        updateDirty = true
     }
 
-    fun generateShadowMap(pipeline: RenderPipeline, texture: RenderTarget, name: String, draw: (RenderPass, GlRenderPass, GlCommandEncoderAccessor) -> Unit): Boolean {
+    fun updateShadowMap(pipeline: RenderPipeline, texture: RenderTarget, name: String, draw: (RenderPass, GlRenderPass, GlCommandEncoderAccessor) -> Unit): Boolean {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            { "Generate $name shadow map at $pos" },
+            { "Update $name shadow map at $pos" },
             texture.colorTextureView!!,
             OptionalInt.of(0),
             texture.depthTextureView!!,
@@ -288,7 +284,7 @@ open class BlockLight(
         return true
     }
 
-    fun generateDynamicShadowMap(camera: CameraTransform) {
+    fun updateDynamicShadowMap(camera: CameraTransform) {
         if (dynamic.isNotEmpty()) {
             val dynamicShadowMap = dynamicShadowMap ?: TextureTarget("Dynamic point light shadow map at $pos", TEXTURE_SIZE * 6, TEXTURE_SIZE, true).also { dynamicShadowMap = it }
             val materialSampler = RenderSystem.getSamplerCache().getSampler(
@@ -301,7 +297,7 @@ open class BlockLight(
 
             val dynamic = dynamic.mapKeys { (texture, batches) -> Minecraft.getInstance().textureManager.getTexture(texture).textureView }
 
-            generateShadowMap(Vibrancy.pointLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid") { pass, backend, encoder ->
+            updateShadowMap(Vibrancy.pointLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid") { pass, backend, encoder ->
                 glUniform3f(
                     glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_CameraPos"), // TODO
                     (camera.intX - pos.x) + camera.fracX,
@@ -339,10 +335,10 @@ open class BlockLight(
         }
     }
 
-    fun generateShadowMap() {
+    fun updateShadowMap() {
         if (batches.isNotEmpty()) {
             if (batches.any { it.value.solid != null }) {
-                generateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.solid, "solid") { pass, backend, encoder ->
+                updateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.solid, "solid") { pass, backend, encoder ->
                     for ((region, group) in batches) {
                         val batch = group.solid ?: continue
                         val resources = region.resources ?: continue
@@ -375,7 +371,7 @@ open class BlockLight(
             }
 
             if (batches.any { it.value.translucent != null }) {
-                generateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent") { pass, backend, encoder ->
+                updateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent") { pass, backend, encoder ->
                     for ((region, group) in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue
@@ -409,8 +405,8 @@ open class BlockLight(
         }
     }
 
-    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, sectionManager: RenderSectionManager): Boolean {
-        if (isCulled(sectionManager, viewport)) {
+    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport): Boolean {
+        if (isCulled(viewport)) {
             return false
         }
 
