@@ -39,7 +39,6 @@ import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
 import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.storage.EntityShadowBuffer
@@ -64,6 +63,7 @@ object Vibrancy : ClientModInitializer {
     val chunkVertexShaders = setOf(
         id("point_light/shadow_map"),
         id("point_light/render"),
+        id("subtle_light/render"),
         id("sky_light/shadow_map"),
         id("sky_light/render")
     )
@@ -92,7 +92,6 @@ object Vibrancy : ClientModInitializer {
             .withFragmentShader(id("point_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
             .withCull(true)
             .withDepthStencilState(DepthStencilState.DEFAULT)
             .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
@@ -147,6 +146,7 @@ object Vibrancy : ClientModInitializer {
             .withFragmentShader(id("subtle_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
+            .withSampler("u_LightTex")
             .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
             .withCull(true)
             .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
@@ -187,19 +187,8 @@ object Vibrancy : ClientModInitializer {
             .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
             .build()
     )
-    val emptyTexture by lazy {
-        RenderSystem.getDevice().createTexture(
-            "Empty texture",
-            GpuTexture.USAGE_TEXTURE_BINDING,
-            TextureFormat.RGBA8,
-            1,
-            1,
-            1,
-            1
-        ).also {
-            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(it, 0)
-        }
-    }
+    var emptyTexture: GpuTexture? = null
+        private set
     @JvmField
     val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
         "key.vibrancy.debug.reload_selected_light",
@@ -220,8 +209,9 @@ object Vibrancy : ClientModInitializer {
 
     @JvmStatic
     fun RenderSection.isVisible(viewport: Viewport): Boolean {
-        val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
-        return !isInvisible && viewport.isBoxVisible(centerX, centerY, centerZ) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
+        return true
+        //val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
+        //return !isInvisible && viewport.isBoxVisible(centerX, centerY, centerZ) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
     }
 
     @JvmStatic
@@ -313,6 +303,22 @@ object Vibrancy : ClientModInitializer {
     override fun onInitializeClient() {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
+
+            if (emptyTexture == null) {
+                emptyTexture = RenderSystem.getDevice().createTexture(
+                    "Empty texture",
+                    GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
+                    TextureFormat.RGBA8,
+                    1,
+                    1,
+                    1,
+                    1
+                ).also { texture ->
+                    NativeImage(1, 1, true).use {
+                        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
+                    }
+                }
+            }
         }
         LevelRenderEvents.END_EXTRACTION.register {
             EntityShadowBuffer.clear()

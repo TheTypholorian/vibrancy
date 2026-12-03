@@ -1,7 +1,6 @@
 #version 330 core
 
 #moj_import <vibrancy:shadow_map.glsl>
-#moj_import <sodium:globals.glsl>
 
 in vec3 Position;
 in vec2 UV0;

@@ -310,7 +310,7 @@ open class BlockLight(
 
                 val blockTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_BlockTex"] as Uniform.Sampler
 
-                GlStateManager._glUniform1i(blockTexUniform.samplerIndex, blockTexUniform.samplerIndex)
+                GlStateManager._glUniform1i(blockTexUniform.location, blockTexUniform.samplerIndex)
                 GlStateManager._activeTexture(GL_TEXTURE0 + blockTexUniform.samplerIndex)
                 glBindSampler(blockTexUniform.samplerIndex, (materialSampler as GlSampler).id)
 
@@ -543,13 +543,13 @@ open class BlockLight(
 
         val blockTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_BlockTex"] as Uniform.Sampler
 
-        GlStateManager._glUniform1i(blockTexUniform.samplerIndex, blockTexUniform.samplerIndex)
+        GlStateManager._glUniform1i(blockTexUniform.location, blockTexUniform.samplerIndex)
         GlStateManager._activeTexture(GL_TEXTURE0 + blockTexUniform.samplerIndex)
         glBindSampler(blockTexUniform.samplerIndex, (materialSampler as GlSampler).id)
 
         val materialTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_MaterialTex"] as Uniform.Sampler
 
-        GlStateManager._glUniform1i(materialTexUniform.samplerIndex, materialTexUniform.samplerIndex)
+        GlStateManager._glUniform1i(materialTexUniform.location, materialTexUniform.samplerIndex)
         GlStateManager._activeTexture(GL_TEXTURE0 + materialTexUniform.samplerIndex)
         glBindSampler(materialTexUniform.samplerIndex, materialSampler.id)
 
@@ -558,7 +558,7 @@ open class BlockLight(
             GlStateManager._bindTexture((Minecraft.getInstance().textureManager.getTexture(texture).texture as GlTexture).glId())
 
             GlStateManager._activeTexture(GL_TEXTURE0 + materialTexUniform.samplerIndex)
-            GlStateManager._bindTexture(((Vibrancy.getOverlayTexture(texture, "material", false)?.texture ?: Vibrancy.emptyTexture) as GlTexture).glId())
+            GlStateManager._bindTexture(((Vibrancy.getOverlayTexture(texture, "material", false)?.texture ?: Vibrancy.emptyTexture!!) as GlTexture).glId())
 
             batches.forEach { batch ->
                 nglMultiDrawElementsBaseVertex(

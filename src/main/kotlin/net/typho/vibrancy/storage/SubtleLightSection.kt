@@ -1,9 +1,13 @@
 package net.typho.vibrancy.storage
 
 import com.mojang.blaze3d.opengl.GlRenderPass
+import com.mojang.blaze3d.opengl.GlSampler
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.opengl.Uniform
 import com.mojang.blaze3d.systems.RenderPass
+import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.textures.AddressMode
+import com.mojang.blaze3d.textures.FilterMode
 import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
@@ -25,7 +29,12 @@ import net.typho.vibrancy.storage.BlockLightStorage.Companion.isSubtleLight
 import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.*
-import org.lwjgl.opengl.GL42.*
+import org.lwjgl.opengl.GL13.GL_TEXTURE0
+import org.lwjgl.opengl.GL20.glGetUniformLocation
+import org.lwjgl.opengl.GL20.glUniform3f
+import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
+import org.lwjgl.opengl.GL33.glBindSampler
+import org.lwjgl.opengl.GL42.glTexStorage3D
 import org.lwjgl.system.MemoryUtil.NULL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -62,9 +71,9 @@ open class SubtleLightSection(
         glBindTexture(GL_TEXTURE_3D, texture)
 
         if (GL.getCapabilities().GL_ARB_texture_storage) {
-            glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGBA8, SIZE, SIZE, SIZE)
+            glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGB8, SIZE, SIZE, SIZE)
         } else {
-            glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, SIZE, SIZE, SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL)
+            glTexImage3D(GL_TEXTURE_3D, 0, GL_RGB8, SIZE, SIZE, SIZE, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL)
         }
 
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
@@ -74,13 +83,14 @@ open class SubtleLightSection(
     }
 
     override fun close() {
-        println("closing")
         count--
         batch.delete()
         glDeleteTextures(texture)
     }
 
     fun collect() {
+        batch.clear()
+
         for (pass in Vibrancy.solidPasses) {
             val storage = section.region.getStorage(pass) ?: continue
             val pMeshData = storage.getDataPointer(section.sectionIndex)
@@ -94,7 +104,7 @@ open class SubtleLightSection(
 
     fun update() {
         val level = Minecraft.getInstance().level!!
-        val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 4)
+        val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 3)
         data.order(ByteOrder.nativeOrder())
 
         val pos = BlockPos.MutableBlockPos()
@@ -113,7 +123,7 @@ open class SubtleLightSection(
                     val block = level.getBlockState(pos)
 
                     if (block.isSubtleLight()) {
-                        val index = (yIndex + z * SIZE * SIZE) * 4
+                        val index = (yIndex + z * SIZE * SIZE) * 3
                         data.put(index, 217.toByte()) // red
                         data.put(index + 1, 145.toByte()) // green
                         data.put(index + 2, 15.toByte()) // blue
@@ -123,7 +133,7 @@ open class SubtleLightSection(
         }
 
         glBindTexture(GL_TEXTURE_3D, texture)
-        GlStateManager._pixelStore(GL_UNPACK_ALIGNMENT, 4)
+        GlStateManager._pixelStore(GL_UNPACK_ALIGNMENT, 1)
         GlStateManager._pixelStore(GL_UNPACK_ROW_LENGTH, 0)
         GlStateManager._pixelStore(GL_UNPACK_SKIP_ROWS, 0)
         GlStateManager._pixelStore(GL_UNPACK_SKIP_PIXELS, 0)
@@ -138,7 +148,7 @@ open class SubtleLightSection(
             SIZE,
             SIZE,
             SIZE,
-            GL_RGBA,
+            GL_RGB,
             GL_UNSIGNED_BYTE,
             data
         )
@@ -163,9 +173,18 @@ open class SubtleLightSection(
 
         val lightTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_LightTex"] as Uniform.Sampler
 
-        GlStateManager._glUniform1i(lightTexUniform.samplerIndex, lightTexUniform.samplerIndex)
+        val lightSampler = RenderSystem.getSamplerCache().getSampler(
+            AddressMode.CLAMP_TO_EDGE,
+            AddressMode.CLAMP_TO_EDGE,
+            FilterMode.LINEAR, // TODO
+            FilterMode.LINEAR,
+            true
+        )
+
+        GlStateManager._glUniform1i(lightTexUniform.location, lightTexUniform.samplerIndex)
         GlStateManager._activeTexture(GL_TEXTURE0 + lightTexUniform.samplerIndex)
         glBindTexture(GL_TEXTURE_3D, texture)
+        glBindSampler(lightTexUniform.samplerIndex, (lightSampler as GlSampler).id)
 
         glUniform3f(
             glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_WorldOffset"), // TODO
