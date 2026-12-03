@@ -52,9 +52,6 @@ object SkyLight {
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE, TEXTURE_SIZE, "Sky light shadow map")
 
-    @JvmField
-    val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
-
     // debug info
     const val NUM_SHADOW_MAPS = 1
     var isRendered = false

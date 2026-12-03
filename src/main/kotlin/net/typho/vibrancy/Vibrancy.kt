@@ -18,8 +18,10 @@ import com.mojang.blaze3d.vertex.VertexFormat
 import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexAttributeFormat
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
+import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
 import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
+import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
@@ -42,6 +44,7 @@ import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
 import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.storage.EntityShadowBuffer
@@ -174,7 +177,7 @@ object Vibrancy : ClientModInitializer {
             .build()
     )
     val emptyTexture by lazy {
-        RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(
+        RenderSystem.getDevice().createTexture(
             "Empty texture",
             GpuTexture.USAGE_TEXTURE_BINDING,
             TextureFormat.RGBA8,
@@ -182,7 +185,9 @@ object Vibrancy : ClientModInitializer {
             1,
             1,
             1
-        ))
+        ).also {
+            RenderSystem.getDevice().createCommandEncoder().clearColorTexture(it, 0)
+        }
     }
     @JvmField
     val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
@@ -190,6 +195,8 @@ object Vibrancy : ClientModInitializer {
         InputConstants.KEY_F8,
         KeyMapping.Category.DEBUG
     ))
+    @JvmField
+    val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
 
     var sectionsChangedThisFrame = 0
         private set
@@ -199,6 +206,12 @@ object Vibrancy : ClientModInitializer {
 
     @JvmField
     val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
+
+    @JvmStatic
+    fun RenderSection.isVisible(viewport: Viewport): Boolean {
+        val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
+        return !isInvisible && viewport.isBoxVisible(centerX, centerY, centerZ) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
+    }
 
     @JvmStatic
     fun SpriteContents.copyWithName(name: Identifier): SpriteContents {

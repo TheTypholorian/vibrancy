@@ -13,14 +13,10 @@ uniform sampler2D u_MaterialTex;
 
 uniform vec3 u_CameraPos;
 
-uniform uint u_UseTranslucency;
-uniform uint u_UseDynamic;
-uniform uint u_IsSelected;
-
 uniform sampler2D u_ShadowTex;
+uniform sampler2D u_DynamicShadowTex;
 uniform sampler2D u_TranslucentColorTex;
 uniform sampler2D u_TranslucentDepthTex;
-uniform sampler2D u_DynamicShadowTex;
 
 out vec4 fragColor;
 
@@ -47,37 +43,12 @@ void main() {
     coords = (coords + 1) * 0.5;
     coords.x = (coords.x + float(face)) / 6.0;
 
-    float solidShadow = texture(u_ShadowTex, coords).r * lightRadius;
+    // branchless and discardless
+    color.a *= step(self, texture(u_ShadowTex, coords).r * lightRadius);
+    color.a *= step(self, texture(u_DynamicShadowTex, coords).r * lightRadius);
 
-    if (solidShadow < self) {
-        if (u_IsSelected == 1u) {
-            color = vec4(1, 0, 0, 1);
-        } else {
-            discard;
-        }
-    }
-
-    if (u_UseDynamic == 1u) {
-        float dynamicShadow = texture(u_DynamicShadowTex, coords).r * lightRadius;
-
-        if (dynamicShadow < self) {
-            if (u_IsSelected == 1u) {
-                color = vec4(0, 1, 0, 1);
-            } else {
-                discard;
-            }
-        }
-    }
-
-    if (u_UseTranslucency == 1u) {
-        float translucentShadow = texture(u_TranslucentDepthTex, coords).r * lightRadius;
-
-        if (translucentShadow < self) {
-            vec4 tint = texture(u_TranslucentColorTex, coords);
-
-            color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
-        }
-    }
+    vec4 tint = mix(texture(u_TranslucentColorTex, coords), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, coords).r * lightRadius));
+    color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
 
     fragColor = vec4(color.rgb * color.a, 0);
 }

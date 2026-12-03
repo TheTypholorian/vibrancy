@@ -1,6 +1,8 @@
 package net.typho.vibrancy.util
 
 import com.mojang.blaze3d.pipeline.TextureTarget
+import com.mojang.blaze3d.systems.RenderSystem
+import net.typho.vibrancy.storage.BlockLight
 
 class ShadowMap(
     @JvmField
@@ -28,6 +30,18 @@ class ShadowMap(
             private set
         var translucentCount = 0
             private set
+
+        @JvmField
+        val emptyBlockMap = TextureTarget("Empty block shadow map", BlockLight.TEXTURE_SIZE * 6, BlockLight.TEXTURE_SIZE, true)
+
+        init {
+            RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
+                emptyBlockMap.colorTexture!!,
+                0xFFFFFF00.toInt(), // set to (1, 1, 1, 0) for translucent textures, since the equation is mix(light.rgb * shadow.rgb, light.rgb, shadow.a)
+                emptyBlockMap.depthTexture!!,
+                1.0
+            )
+        }
     }
 
     init {

@@ -1,7 +1,11 @@
 package net.typho.vibrancy.storage
 
 import com.mojang.blaze3d.opengl.GlRenderPass
+import com.mojang.blaze3d.opengl.GlSampler
 import com.mojang.blaze3d.opengl.GlStateManager
+import com.mojang.blaze3d.opengl.GlTexture
+import com.mojang.blaze3d.opengl.GlTextureView
+import com.mojang.blaze3d.opengl.Uniform
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.pipeline.TextureTarget
@@ -27,13 +31,14 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.components.ImageWidget.texture
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.typho.vibrancy.Vibrancy
-import net.typho.vibrancy.debug.VibrancyDebugInfo
+import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
@@ -45,6 +50,7 @@ import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL20.*
 import org.lwjgl.opengl.GL30.glUniform1ui
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
+import org.lwjgl.opengl.GL33.glBindSampler
 import java.nio.BufferOverflowException
 import java.util.*
 
@@ -149,18 +155,8 @@ open class BlockLight(
         }
     }
 
-    fun isCulled(sectionManager: RenderSectionManager, viewport: Viewport): Boolean {
-        if (sections.isEmpty()) {
-            return true
-        }
-
-        val tree = (sectionManager as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
-
-        return !sections.any { (region, sections) ->
-            sections.any {
-                !it.isInvisible && viewport.isBoxVisible(it.centerX, it.centerY, it.centerZ) && tree.tree.isSectionPresent(it.chunkX, it.chunkY, it.chunkZ)
-            }
-        }
+    fun isCulled(viewport: Viewport): Boolean {
+        return !sections.any { (region, sections) -> sections.any { it.isVisible(viewport) } }
     }
 
     fun collect() {
@@ -316,25 +312,27 @@ open class BlockLight(
                 GlStateManager._glBindVertexArray(EntityShadowBuffer.vertexArray)
                 val faceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Face") // TODO
 
-                for ((texture, batches) in dynamic) {
-                    pass.bindTexture("u_BlockTex", texture, materialSampler)
+                val blockTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_BlockTex"] as Uniform.Sampler
 
-                    if (encoder.`vibrancy$trySetup`(backend, listOf())) {
-                        batches.forEach { batch ->
-                            repeat(6) { face ->
-                                glUniform1ui(faceLocation, face)
-                                nglMultiDrawElementsBaseVertex(
-                                    GL_TRIANGLES,
-                                    batch.pElementCount,
-                                    GlIndexType.UNSIGNED_INT.formatId,
-                                    batch.pElementPointer,
-                                    batch.size,
-                                    batch.pBaseVertex
-                                )
-                            }
+                GlStateManager._glUniform1i(blockTexUniform.samplerIndex, blockTexUniform.samplerIndex)
+                GlStateManager._activeTexture(GL_TEXTURE0 + blockTexUniform.samplerIndex)
+                glBindSampler(blockTexUniform.samplerIndex, (materialSampler as GlSampler).id)
+
+                for ((texture, batches) in dynamic) {
+                    GlStateManager._bindTexture((texture.texture() as GlTexture).glId())
+
+                    batches.forEach { batch ->
+                        repeat(6) { face ->
+                            glUniform1ui(faceLocation, face)
+                            nglMultiDrawElementsBaseVertex(
+                                GL_TRIANGLES,
+                                batch.pElementCount,
+                                GlIndexType.UNSIGNED_INT.formatId,
+                                batch.pElementPointer,
+                                batch.size,
+                                batch.pBaseVertex
+                            )
                         }
-                    } else {
-                        // TODO
                     }
                 }
             }
@@ -427,19 +425,10 @@ open class BlockLight(
             true
         )
         pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-
-        val translucent = shadowMap.translucent
-
-        if (translucent != null) {
-            pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
-        }
-
-        val dynamicShadowMap = dynamicShadowMap
-
-        if (dynamicShadowMap != null && dynamic.isNotEmpty()) {
-            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.depthTextureView!!, shadowSampler)
-        }
+        val translucent = shadowMap.translucent ?: ShadowMap.emptyBlockMap
+        pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+        pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
+        pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyBlockMap).depthTextureView!!, shadowSampler)
 
         // TODO translucent dynamic shadows
 
@@ -459,18 +448,6 @@ open class BlockLight(
             (camera.intX - pos.x) + camera.fracX,
             (camera.intY - pos.y) + camera.fracY,
             (camera.intZ - pos.z) + camera.fracZ
-        )
-        glUniform1ui(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseTranslucency"), // TODO
-            if (translucent == null) 0 else 1
-        )
-        glUniform1ui(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseDynamic"), // TODO
-            if (dynamicShadowMap == null || dynamic.isEmpty()) 0 else 1
-        )
-        glUniform1ui(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_IsSelected"), // TODO
-            if (VibrancyDebugInfo.selectedLight === this) 1 else 0
         )
 
         for ((region, group) in batches) {
@@ -541,20 +518,12 @@ open class BlockLight(
             FilterMode.NEAREST,
             true
         )
+
         pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-
-        val translucentTexture = shadowMap.translucent
-
-        if (translucentTexture != null) {
-            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorTextureView!!, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthTextureView!!, shadowSampler)
-        }
-
-        val dynamicShadowMap = dynamicShadowMap
-
-        if (dynamicShadowMap != null && dynamic.isNotEmpty()) {
-            pass.bindTexture("u_DynamicShadowTex", dynamicShadowMap.depthTextureView!!, shadowSampler)
-        }
+        val translucent = shadowMap.translucent ?: ShadowMap.emptyBlockMap
+        pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+        pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
+        pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyBlockMap).depthTextureView!!, shadowSampler)
 
         pass as RenderPassAccessor
         val backend = pass.`vibrancy$backend`()
@@ -567,15 +536,6 @@ open class BlockLight(
             return false
         }
 
-        glUniform1ui(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseTranslucency"), // TODO
-            if (translucentTexture == null) 0 else 1
-        )
-        glUniform1ui(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_UseDynamic"), // TODO
-            if (dynamicShadowMap == null || dynamic.isEmpty()) 0 else 1
-        )
-
         glUniform3f(
             glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_CameraPos"), // TODO
             (camera.intX - pos.x) + camera.fracX,
@@ -585,21 +545,24 @@ open class BlockLight(
 
         GlStateManager._glBindVertexArray(EntityShadowBuffer.vertexArray)
 
-        for ((texture, batches) in dynamic) {
-            pass.bindTexture(
-                "u_BlockTex",
-                Minecraft.getInstance().textureManager.getTexture(texture).textureView,
-                materialSampler
-            )
-            pass.bindTexture(
-                "u_MaterialTex",
-                Vibrancy.getOverlayTexture(texture, "material", false)?.textureView ?: Vibrancy.emptyTexture,
-                materialSampler
-            )
+        val blockTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_BlockTex"] as Uniform.Sampler
 
-            if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
-                return false
-            }
+        GlStateManager._glUniform1i(blockTexUniform.samplerIndex, blockTexUniform.samplerIndex)
+        GlStateManager._activeTexture(GL_TEXTURE0 + blockTexUniform.samplerIndex)
+        glBindSampler(blockTexUniform.samplerIndex, (materialSampler as GlSampler).id)
+
+        val materialTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_MaterialTex"] as Uniform.Sampler
+
+        GlStateManager._glUniform1i(materialTexUniform.samplerIndex, materialTexUniform.samplerIndex)
+        GlStateManager._activeTexture(GL_TEXTURE0 + materialTexUniform.samplerIndex)
+        glBindSampler(materialTexUniform.samplerIndex, materialSampler.id)
+
+        for ((texture, batches) in dynamic) {
+            GlStateManager._activeTexture(GL_TEXTURE0 + blockTexUniform.samplerIndex)
+            GlStateManager._bindTexture((Minecraft.getInstance().textureManager.getTexture(texture).texture as GlTexture).glId())
+
+            GlStateManager._activeTexture(GL_TEXTURE0 + materialTexUniform.samplerIndex)
+            GlStateManager._bindTexture(((Vibrancy.getOverlayTexture(texture, "material", false)?.texture ?: Vibrancy.emptyTexture) as GlTexture).glId())
 
             batches.forEach { batch ->
                 nglMultiDrawElementsBaseVertex(

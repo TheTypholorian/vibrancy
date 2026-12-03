@@ -37,6 +37,8 @@ class BlockLightStorage(
     @JvmField
     val lights = mutableMapOf<BlockPos, BlockLight>()
     @JvmField
+    val subtleLights = mutableMapOf<SectionPos, SubtleLightSection>()
+    @JvmField
     var lightsRendered = 0
     @JvmField
     var lightsCollected = 0
@@ -46,11 +48,16 @@ class BlockLightStorage(
     override fun close() {
         lights.values.forEach { it.close() }
         lights.clear()
+        subtleLights.values.forEach { it.close() }
+        subtleLights.clear()
     }
 
     fun clearAllCachedBatches() {
         lights.forEach { (pos, light) ->
             light.collectDirty = true
+        }
+        subtleLights.forEach { (pos, section) ->
+            section.batchDirty = true
         }
     }
 
@@ -115,6 +122,17 @@ class BlockLightStorage(
             if (light.pos.x in rangeX && light.pos.y in rangeY && light.pos.z in rangeZ) {
                 light.collectDirty = true
                 light.generateDirty = true
+            }
+        }
+
+        for (x in rangeX) {
+            for (y in rangeY) {
+                for (z in rangeZ) {
+                    subtleLights[SectionPos.of(x, y, z)]?.let {
+                        it.batchDirty = true
+                        it.textureDirty = true
+                    }
+                }
             }
         }
     }

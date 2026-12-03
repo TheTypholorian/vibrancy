@@ -114,6 +114,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                     null
                 )
 
+                // TODO buffers
                 while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
                     light.collectDirty = true
                     light.generateDirty = true
