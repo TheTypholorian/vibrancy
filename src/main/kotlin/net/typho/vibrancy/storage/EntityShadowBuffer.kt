@@ -37,7 +37,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-object EntityShadowBuffer : MeWhenNullabilityProblem() {
+object EntityShadowBuffer : MultiBufferSourceButBetter() {
     const val POSITION_BIT = 1 shl 0
     const val POSITION_OFFSET = 0
     const val POSITION_SIZE = 3 * Float.SIZE_BYTES
