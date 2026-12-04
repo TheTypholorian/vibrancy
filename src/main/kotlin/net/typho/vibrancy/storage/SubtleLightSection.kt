@@ -18,6 +18,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.chunk.LevelChunkSection
+import net.typho.vibrancy.ext.GlExtensions
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
@@ -26,7 +27,6 @@ import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
 import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
 import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import net.typho.vibrancy.storage.BlockLightStorage.Companion.isSubtleLight
-import org.lwjgl.opengl.GL
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.*
 import org.lwjgl.opengl.GL13.GL_TEXTURE0
@@ -34,8 +34,6 @@ import org.lwjgl.opengl.GL20.glGetUniformLocation
 import org.lwjgl.opengl.GL20.glUniform3f
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import org.lwjgl.opengl.GL33.glBindSampler
-import org.lwjgl.opengl.GL42.glTexStorage3D
-import org.lwjgl.system.MemoryUtil.NULL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -51,7 +49,7 @@ open class SubtleLightSection(
     }
 
     @JvmField
-    val batch = MultiDrawBatch(ModelQuadFacing.ALL * Vibrancy.solidPasses.size)
+    val batch = MultiDrawBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
     @JvmField
     val texture = glGenTextures()
     @JvmField
@@ -70,12 +68,7 @@ open class SubtleLightSection(
 
         glBindTexture(GL_TEXTURE_3D, texture)
 
-        if (GL.getCapabilities().GL_ARB_texture_storage) {
-            glTexStorage3D(GL_TEXTURE_3D, 1, GL_RGB8, SIZE, SIZE, SIZE)
-        } else {
-            glTexImage3D(GL_TEXTURE_3D, 0, GL_RGB8, SIZE, SIZE, SIZE, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL)
-        }
-
+        GlExtensions.allocate3DTexture(GL_RGB8, SIZE, SIZE, SIZE)
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
         glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
 

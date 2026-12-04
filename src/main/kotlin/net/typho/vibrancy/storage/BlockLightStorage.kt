@@ -121,7 +121,7 @@ class BlockLightStorage(
                             this.lights[pos] = if (oldLight?.state == state) {
                                 old.remove(pos)
                                 oldLight
-                            } else BlockLight(pos, state)
+                            } else BlockLight(pos, state, this)
                         }
 
                         // TODO neighbors

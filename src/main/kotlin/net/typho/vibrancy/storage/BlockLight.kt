@@ -1,5 +1,6 @@
 package net.typho.vibrancy.storage
 
+import com.ibm.icu.impl.ValidIdentifiers
 import com.mojang.blaze3d.opengl.*
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.pipeline.RenderTarget
@@ -32,6 +33,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
+import net.typho.vibrancy.ext.GlExtensions
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
@@ -54,7 +56,9 @@ open class BlockLight(
     @JvmField
     val pos: BlockPos,
     @JvmField
-    val state: BlockState
+    val state: BlockState,
+    @JvmField
+    val storage: BlockLightStorage
 ) : AutoCloseable {
     companion object {
         const val TEXTURE_SIZE = 144
@@ -93,11 +97,14 @@ open class BlockLight(
     val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Point light shadow map at $pos")
     var dynamicShadowMap: RenderTarget? = null
     	private set
-    @JvmField
-    val batches = mutableMapOf<RenderRegion, BatchGroup>()
+    var batch: BatchGroup? = null
+        private set(value) {
+            field?.close()
+            field = value
+        }
     var animatedTextures: Collection<TextureAtlasSprite> = listOf()
         protected set
-    var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
+    var sections: List<RenderSection> = listOf()
         protected set
     var dynamic: Map<Identifier, List<MultiDrawBatch>> = mapOf()
     	protected set
@@ -126,7 +133,7 @@ open class BlockLight(
         count--
         shadowMap.close()
         dynamicShadowMap?.destroyBuffers()
-        batches.forEach { (region, group) -> group.close() }
+        batch?.close()
     }
 
     class BatchGroup(
@@ -152,34 +159,32 @@ open class BlockLight(
     }
 
     fun isCulled(viewport: Viewport): Boolean {
-        return !sections.any { (region, sections) -> sections.any { it.isVisible(viewport) } }
+        return !sections.any { it.isVisible(viewport) }
     }
 
     fun collect() {
         val textures = mutableMapOf<Identifier, TextureAtlasSprite>()
         val transmissionAtlas = Minecraft.getInstance().atlasManager.getAtlasOrThrow(Vibrancy.transmissionAtlasId)
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        val sections = mutableMapOf<RenderRegion, MutableList<RenderSection>>()
+        val sections = mutableListOf<RenderSection>()
 
         for (x in ((pos.x - LIGHT_RADIUS) shr 4)..((pos.x + LIGHT_RADIUS) shr 4)) {
             for (y in ((pos.y - LIGHT_RADIUS) shr 4)..((pos.y + LIGHT_RADIUS) shr 4)) {
                 for (z in ((pos.z - LIGHT_RADIUS) shr 4)..((pos.z + LIGHT_RADIUS) shr 4)) {
                     val region = sectionManager.regions.getForChunk(x, y, z) ?: continue
                     val section = (region as RenderRegionAccessor).`vibrancy$sections`()[LocalSectionIndex.pack(x, y, z)] ?: continue
-                    sections.computeIfAbsent(region) { mutableListOf() }.add(section)
+                    sections.add(section)
                 }
             }
         }
 
         this.sections = sections
 
-        sections.forEach { (region, sections) ->
-            sections.forEach { section ->
-                section.region.getAnimatedSprites(section.sectionIndex)?.let { sprites ->
-                    sprites.forEach { sprite ->
-                        if ((sprite.contents() as SpriteContentsExt).`vibrancy$isMeaningfullyAnimated`()) {
-                            textures.computeIfAbsent(sprite.contents().name()) { transmissionAtlas.getSprite(it) }
-                        }
+        sections.forEach { section ->
+            section.region.getAnimatedSprites(section.sectionIndex)?.let { sprites ->
+                sprites.forEach { sprite ->
+                    if ((sprite.contents() as SpriteContentsExt).`vibrancy$isMeaningfullyAnimated`()) {
+                        textures.computeIfAbsent(sprite.contents().name()) { transmissionAtlas.getSprite(it) }
                     }
                 }
             }
@@ -187,17 +192,16 @@ open class BlockLight(
 
         animatedTextures = textures.values
 
-        fun createBatch(region: RenderRegion, sections: List<RenderSection>, vararg passes: TerrainRenderPass): MultiDrawBatch? {
+        fun createBatch(sections: List<RenderSection>, vararg passes: TerrainRenderPass): MultiDrawBatch? {
             var batch: MultiDrawBatch? = null
             val capacity = sections.size * passes.size * ModelQuadFacing.COUNT
 
             if (sections.isNotEmpty()) {
                 for (pass in passes) {
-                    val storage = region.getStorage(pass) ?: continue
                     val useCulling = !(pass.isTranslucent || pass.supportsFragmentDiscard())
 
                     for (section in sections) {
-                        val pMeshData = storage.getDataPointer(section.sectionIndex)
+                        val pMeshData = (section.region.getStorage(pass) ?: continue).getDataPointer(section.sectionIndex)
                         var mask = SectionRenderDataUnsafe.getSliceMask(pMeshData)
 
                         if (useCulling) {
@@ -222,16 +226,10 @@ open class BlockLight(
             return batch
         }
 
-        batches.forEach { it.value.close() }
-        batches.clear()
-
-        sections.forEach { (region, sections) ->
-            batches[region] = BatchGroup(
-                createBatch(region, sections, DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT),
-                createBatch(region, sections, DefaultTerrainRenderPasses.TRANSLUCENT)
-            )
-        }
-
+        batch = BatchGroup(
+            createBatch(sections, DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT),
+            createBatch(sections, DefaultTerrainRenderPasses.TRANSLUCENT)
+        )
         updateDirty = true
     }
 
@@ -336,69 +334,64 @@ open class BlockLight(
     }
 
     fun updateShadowMap() {
-        if (batches.isNotEmpty()) {
-            if (batches.any { it.value.solid != null }) {
-                updateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.solid, "solid") { pass, backend, encoder ->
-                    for ((region, group) in batches) {
-                        val batch = group.solid ?: continue
-                        val resources = region.resources ?: continue
-                        val tessellation = resources.tessellation ?: continue
-                        tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
+        batch?.solid?.let { batch ->
+            updateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.solid, "solid") { pass, backend, encoder ->
+                val resources = storage.region.resources ?: return@updateShadowMap
+                val tessellation = resources.tessellation ?: return@updateShadowMap
+                tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
 
-                        glUniform3i(
-                            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RelativeOffset"), // TODO
-                            region.originX - pos.x,
-                            region.originY - pos.y,
-                            region.originZ - pos.z
-                        )
-                        GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
+                glUniform3i(
+                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RegionOffset"), // TODO
+                    storage.region.originX - pos.x,
+                    storage.region.originY - pos.y,
+                    storage.region.originZ - pos.z
+                )
+                GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
 
-                        val faceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Face") // TODO
+                val faceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Face") // TODO
 
-                        repeat(6) { face ->
-                            glUniform1ui(faceLocation, face)
-                            nglMultiDrawElementsBaseVertex(
-                                tessellation.primitiveType.id,
-                                batch.pElementCount,
-                                GlIndexType.UNSIGNED_INT.formatId,
-                                batch.pElementPointer,
-                                batch.size,
-                                batch.pBaseVertex
-                            )
-                        }
-                    }
+                repeat(6) { face ->
+                    glUniform1ui(faceLocation, face)
+                    nglMultiDrawElementsBaseVertex(
+                        tessellation.primitiveType.id,
+                        batch.pElementCount,
+                        GlIndexType.UNSIGNED_INT.formatId,
+                        batch.pElementPointer,
+                        batch.size,
+                        batch.pBaseVertex
+                    )
                 }
             }
+        }
 
-            if (batches.any { it.value.translucent != null }) {
-                updateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent") { pass, backend, encoder ->
-                    for ((region, group) in batches) {
-                        val batch = group.translucent ?: continue
-                        val resources = region.resources ?: continue
-                        val tessellation = resources.indexedTessellation ?: continue
-                        tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
+        if (batches.any { it.value.translucent != null }) {
+            updateShadowMap(Vibrancy.pointLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent") { pass, backend, encoder ->
+                for ((region, group) in batches) {
+                    val batch = group.translucent ?: continue
+                    val resources = region.resources ?: continue
+                    val tessellation = resources.indexedTessellation ?: continue
+                    tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
 
-                        glUniform3i(
-                            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RelativeOffset"), // TODO
-                            region.originX - pos.x,
-                            region.originY - pos.y,
-                            region.originZ - pos.z
+                    glUniform3i(
+                        glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RegionOffset"), // TODO
+                        region.originX - pos.x,
+                        region.originY - pos.y,
+                        region.originZ - pos.z
+                    )
+                    GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
+
+                    val faceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Face") // TODO
+
+                    repeat(6) { face ->
+                        glUniform1ui(faceLocation, face)
+                        nglMultiDrawElementsBaseVertex(
+                            tessellation.primitiveType.id,
+                            batch.pElementCount,
+                            GlIndexType.UNSIGNED_INT.formatId,
+                            batch.pElementPointer,
+                            batch.size,
+                            batch.pBaseVertex
                         )
-                        GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
-
-                        val faceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_Face") // TODO
-
-                        repeat(6) { face ->
-                            glUniform1ui(faceLocation, face)
-                            nglMultiDrawElementsBaseVertex(
-                                tessellation.primitiveType.id,
-                                batch.pElementCount,
-                                GlIndexType.UNSIGNED_INT.formatId,
-                                batch.pElementPointer,
-                                batch.size,
-                                batch.pBaseVertex
-                            )
-                        }
                     }
                 }
             }
@@ -459,7 +452,7 @@ open class BlockLight(
                 (region.originZ - camera.intZ) - camera.fracZ
             )
             glUniform3i(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RelativeOffset"), // TODO
+                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RegionOffset"), // TODO
                 region.originX - pos.x,
                 region.originY - pos.y,
                 region.originZ - pos.z
@@ -558,7 +551,7 @@ open class BlockLight(
             GlStateManager._bindTexture((Minecraft.getInstance().textureManager.getTexture(texture).texture as GlTexture).glId())
 
             GlStateManager._activeTexture(GL_TEXTURE0 + materialTexUniform.samplerIndex)
-            GlStateManager._bindTexture(((Vibrancy.getOverlayTexture(texture, "material", false)?.texture ?: Vibrancy.emptyTexture!!) as GlTexture).glId())
+            GlStateManager._bindTexture(((Vibrancy.getOverlayTexture(texture, "material", false)?.texture ?: Vibrancy.emptyTexture) as GlTexture).glId())
 
             batches.forEach { batch ->
                 nglMultiDrawElementsBaseVertex(

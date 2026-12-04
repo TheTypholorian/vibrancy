@@ -14,7 +14,7 @@ public class AbstractBlockRenderContextMixin {
             method = "shouldDrawSide",
             at = @At("RETURN")
     )
-    private boolean shouldRenderFace(
+    private boolean shouldDrawSide(
             boolean original,
             @Local(ordinal = 0) BlockState neighborBlockState
     ) {

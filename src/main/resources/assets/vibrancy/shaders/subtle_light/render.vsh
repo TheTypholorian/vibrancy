@@ -4,7 +4,7 @@
 #moj_import <sodium:chunk_vertex.glsl>
 
 uniform vec3 u_WorldOffset;
-uniform ivec3 u_RelativeOffset;
+uniform ivec3 u_RegionOffset;
 
 out vec3 v_Position;
 out vec2 v_TexCoord;

@@ -17,7 +17,7 @@
     "client": [
       {
         "adapter": "kotlin",
-        "value": "net.typho.vibrancy.Vibrancy"
+        "value": "net.typho.vibrancy.VibrancyInit"
       }
     ]
   },

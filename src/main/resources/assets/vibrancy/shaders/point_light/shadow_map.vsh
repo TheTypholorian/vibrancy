@@ -7,7 +7,7 @@
 
 in vec3 a_Normal;
 
-uniform ivec3 u_RelativeOffset;
+uniform ivec3 u_RegionOffset;
 uniform uint u_Face;
 
 flat out float v_AlphaCutoff;
@@ -30,7 +30,7 @@ void main() {
     float lightRadius = 16.0; // TODO
     vec3 lightOffset = vec3(0.5); // TODO
 
-    vec3 dir = _vert_position + _get_draw_translation(_draw_id) + u_RelativeOffset - lightOffset;
+    vec3 dir = _vert_position + _get_draw_translation(_draw_id) + u_RegionOffset - lightOffset;
     vec2 coords = faceAndDirectionToShadowCoords(dir, u_Face);
     float distance = faceAndDirectionToDistance(dir, u_Face) / lightRadius;
 

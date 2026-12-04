@@ -19,10 +19,8 @@ import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
-import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
@@ -39,11 +37,12 @@ import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
 import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.storage.EntityShadowBuffer
 
-object Vibrancy : ClientModInitializer {
+object Vibrancy {
     const val MOD_ID = "vibrancy"
 
     @JvmStatic
@@ -187,8 +186,20 @@ object Vibrancy : ClientModInitializer {
             .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
             .build()
     )
-    var emptyTexture: GpuTexture? = null
-        private set
+    @JvmField
+    val emptyTexture = RenderSystem.getDevice().createTexture(
+        "Empty texture",
+        GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
+        TextureFormat.RGBA8,
+        1,
+        1,
+        1,
+        1
+    ).also { texture ->
+        NativeImage(1, 1, true).use {
+            RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
+        }
+    }
     @JvmField
     val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
         "key.vibrancy.debug.reload_selected_light",
@@ -209,9 +220,8 @@ object Vibrancy : ClientModInitializer {
 
     @JvmStatic
     fun RenderSection.isVisible(viewport: Viewport): Boolean {
-        return true
-        //val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
-        //return !isInvisible && viewport.isBoxVisible(centerX, centerY, centerZ) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
+        val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
+        return !isInvisible && viewport.isBoxVisible(centerX, centerY, centerZ) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
     }
 
     @JvmStatic
@@ -300,49 +310,39 @@ object Vibrancy : ClientModInitializer {
         allBlockLightStorages().forEach { it.onSectionChanged(section) }
     }
 
-    override fun onInitializeClient() {
-        LevelRenderEvents.START_MAIN.register {
-            sectionsChangedThisFrame = 0
+    @JvmStatic
+    fun onRenderStartMain() {
+        sectionsChangedThisFrame = 0
+    }
 
-            if (emptyTexture == null) {
-                emptyTexture = RenderSystem.getDevice().createTexture(
-                    "Empty texture",
-                    GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
-                    TextureFormat.RGBA8,
-                    1,
-                    1,
-                    1,
-                    1
-                ).also { texture ->
-                    NativeImage(1, 1, true).use {
-                        RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
-                    }
-                }
-            }
-        }
-        LevelRenderEvents.END_EXTRACTION.register {
-            EntityShadowBuffer.clear()
-            allBlockLightStorages().forEach { it.collectDynamic() }
-        }
-        LevelRenderEvents.END_MAIN.register {
-            VibrancyDebugInfo.selectedLight = null
-        }
-        LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            val cameraPos = it.gameRenderer().mainCamera.position()
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().mainRenderTarget
-            val viewport = (it.gameRenderer().mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+    @JvmStatic
+    fun onRenderEndExtraction() {
+        EntityShadowBuffer.clear()
+        allBlockLightStorages().forEach { it.collectDynamic() }
+    }
 
-            allBlockLightStorages().forEach { it.render(camera, target, viewport) }
-            SkyLight.render(camera, target)
-        }
-        // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
-        LevelRenderEvents.BEFORE_GIZMOS.register {
-            val cameraPos = it.gameRenderer().mainCamera.position()
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().mainRenderTarget
+    @JvmStatic
+    fun onRenderEndMain() {
+        VibrancyDebugInfo.selectedLight = null
+    }
 
-            allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
-        }
+    @JvmStatic
+    fun onRenderAfterOpaqueTerrain() {
+        val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
+        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+        val target = Minecraft.getInstance().mainRenderTarget
+        val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+        allBlockLightStorages().forEach { it.render(camera, target, viewport) }
+        SkyLight.render(camera, target)
+    }
+
+    @JvmStatic
+    fun onRenderAfterEntitiesRendered() {
+        val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
+        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+        val target = Minecraft.getInstance().mainRenderTarget
+
+        allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
     }
 }
