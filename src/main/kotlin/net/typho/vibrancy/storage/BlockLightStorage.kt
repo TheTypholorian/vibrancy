@@ -5,6 +5,7 @@ import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
+import com.mojang.blaze3d.vertex.PoseStack
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
@@ -12,11 +13,13 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.ShapeRenderer
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.block.Blocks
 import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.phys.shapes.Shapes
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
@@ -175,28 +178,37 @@ class BlockLightStorage(
         lightsCollected = 0
         lightsUpdated = 0
 
-        lights.values.forEach { light ->
-            val isClose by lazy { Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32) }
+        for (light in lights.values) {
+            if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
+                if (light.animatedTextures.isNotEmpty()) {
+                    light.updateShadowMap()
+                    lightsUpdated++
 
+                    if (light.updateDirty) {
+                        light.updateDirty = false
+                        light.numUpdates++
+                    }
+                }
+
+                light.updateDynamicShadowMap(camera)
+            }
+        }
+
+        for (light in lights.values) {
             if (light.collectDirty) {
                 light.collect()
                 light.collectDirty = false
                 light.numCollects++
                 lightsCollected++
+                break
             }
 
-            if (light.updateDirty || (light.animatedTextures.isNotEmpty() && isClose)) {
+            if (light.updateDirty) {
                 light.updateShadowMap()
                 lightsUpdated++
-
-                if (light.updateDirty) {
-                    light.updateDirty = false
-                    light.numUpdates++
-                }
-            }
-
-            if (isClose) {
-                light.updateDynamicShadowMap(camera)
+                light.updateDirty = false
+                light.numUpdates++
+                break
             }
         }
 
@@ -207,9 +219,9 @@ class BlockLightStorage(
         subtleLights.values.forEach { section ->
             if (section.collectDirty) {
                 section.collect()
-                //section.collectDirty = false
-                //section.numCollects++
-                //subtleLightsCollected++
+                section.collectDirty = false
+                section.numCollects++
+                subtleLightsCollected++
             }
 
             if (section.updateDirty) {
@@ -263,6 +275,29 @@ class BlockLightStorage(
                         lightsRendered++
                     }
                 }
+            }
+
+            if (Minecraft.getInstance().debugEntries.isCurrentlyEnabled(Vibrancy.debugInfo)) {
+                val buffers = Minecraft.getInstance().renderBuffers().bufferSource()
+                val buffer = buffers.getBuffer(Vibrancy.debugLinesRenderType)
+                val stack = PoseStack()
+
+                lights.values.forEach {
+                    if (!it.isCulled(viewport)) {
+                        ShapeRenderer.renderShape(
+                            stack,
+                            buffer,
+                            Shapes.block(),
+                            it.pos.x - camera.x,
+                            it.pos.y - camera.y,
+                            it.pos.z - camera.z,
+                            if (it.isCulled(viewport)) 0xFFFF0000.toInt() else 0xFF00FF00.toInt(),
+                            5f
+                        )
+                    }
+                }
+
+                buffers.endLastBatch()
             }
         }
 

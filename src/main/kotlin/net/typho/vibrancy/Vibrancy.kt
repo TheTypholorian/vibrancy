@@ -25,6 +25,9 @@ import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
+import net.minecraft.client.renderer.rendertype.OutputTarget
+import net.minecraft.client.renderer.rendertype.RenderSetup
+import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.SpriteContents
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
@@ -187,6 +190,20 @@ object Vibrancy {
             .build()
     )
     @JvmField
+    val debugLinesRenderPipeline = RenderPipelines.register(
+        RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
+            .withLocation(id("debug_lines"))
+            .withDepthStencilState(DepthStencilState(CompareOp.ALWAYS_PASS, false))
+            .build()
+    )
+    @JvmField
+    val debugLinesRenderType = RenderType.create(
+        id("debug_lines").toString(),
+        RenderSetup.builder(debugLinesRenderPipeline)
+			.setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
+            .createRenderSetup()
+    )
+    @JvmField
     val emptyTexture = RenderSystem.getDevice().createTexture(
         "Empty texture",
         GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
@@ -204,16 +221,18 @@ object Vibrancy {
     @JvmField
     val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
 
+    @JvmField
     var sectionsChangedThisFrame = 0
-        private set
+    @JvmField
+    var drawCallsThisFrame = 0
 
     @JvmField
     val debugInfo = DebugScreenEntries.register(id("info"), VibrancyDebugInfo)
 
     @JvmStatic
-    fun RenderSection.isVisible(viewport: Viewport): Boolean {
+    fun RenderSection.isVisible(viewport: Viewport?): Boolean {
         val tree = ((SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() as RenderSectionManagerAccessor).`vibrancy$renderTree`() ?: return false
-        return !isInvisible && viewport.isBoxVisible(centerX, centerY, centerZ) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
+        return !isInvisible && (viewport?.isBoxVisible(centerX, centerY, centerZ) ?: true) && tree.tree.isSectionPresent(chunkX, chunkY, chunkZ)
     }
 
     @JvmStatic
@@ -305,6 +324,7 @@ object Vibrancy {
     @JvmStatic
     fun onRenderStartMain() {
         sectionsChangedThisFrame = 0
+        drawCallsThisFrame = 0
     }
 
     @JvmStatic

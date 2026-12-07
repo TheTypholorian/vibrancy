@@ -194,6 +194,7 @@ open class SubtleLightSection(
             batch.size,
             batch.pBaseVertex
         )
+        Vibrancy.drawCallsThisFrame++
 
         return true
     }

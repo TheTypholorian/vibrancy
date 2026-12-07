@@ -8,8 +8,6 @@ import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.textures.TextureFormat
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil
 import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
@@ -57,22 +55,10 @@ open class BlockLight(
     val state: BlockState
 ) : AutoCloseable {
     companion object {
-        const val TEXTURE_SIZE = 144
+        const val HIGH_QUALITY_RADIUS = 9
+        const val TEXTURE_SIZE = HIGH_QUALITY_RADIUS * 16
         const val LIGHT_RADIUS = 16 // TODO
 
-        // TODO make a better way to create a depth-only fbo that doesn't cause memory leaks
-        @JvmField
-        val dummyColorShadowMap = RenderSystem.getDevice().createTexture(
-            { "Dummy point light shadow map (color)" },
-            GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING,
-            TextureFormat.RGBA8,
-            TEXTURE_SIZE * 6,
-            TEXTURE_SIZE,
-            1,
-            1
-        )
-        @JvmField
-        val dummyColorShadowMapView = RenderSystem.getDevice().createTextureView(dummyColorShadowMap)
         var count = 0
             private set
     }
@@ -328,6 +314,7 @@ open class BlockLight(
                                 batch.size,
                                 batch.pBaseVertex
                             )
+                            Vibrancy.drawCallsThisFrame++
                         }
                     }
                 }
@@ -365,6 +352,7 @@ open class BlockLight(
                                 batch.size,
                                 batch.pBaseVertex
                             )
+                            Vibrancy.drawCallsThisFrame++
                         }
                     }
                 }
@@ -398,6 +386,7 @@ open class BlockLight(
                                 batch.size,
                                 batch.pBaseVertex
                             )
+                            Vibrancy.drawCallsThisFrame++
                         }
                     }
                 }
@@ -473,6 +462,7 @@ open class BlockLight(
                 batch.size,
                 batch.pBaseVertex
             )
+            Vibrancy.drawCallsThisFrame++
         }
 
         return true
@@ -569,6 +559,7 @@ open class BlockLight(
                     batch.size,
                     batch.pBaseVertex
                 )
+                Vibrancy.drawCallsThisFrame++
             }
         }
 

@@ -52,7 +52,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
         }
 
         displayer.addToGroup(group, "${ChatFormatting.BOLD}Vibrancy")
-        displayer.addToGroup(group, "- Sections (this frame): ${Vibrancy.sectionsChangedThisFrame}")
+        displayer.addToGroup(group, "- Sections changed: ${Vibrancy.sectionsChangedThisFrame}")
+        displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame}")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
         val avgCollects = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollects } }.average()
@@ -112,8 +113,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         }
 
                         add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 0.25f))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 0.25f))
+                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 0.5f))
+                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 0.5f))
 
                         add(line(Component.literal("Press ").append(VibrancyInit.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },

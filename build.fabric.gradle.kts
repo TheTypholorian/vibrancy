@@ -196,6 +196,8 @@ dependencies {
         modstitchJiJ(modstitchModApi("dev.ryanhcode.sable-companion:sable-companion-fabric-${property("deps.minecraft")}:[${it},)")!!)
     }
      */
+
+    modstitchModImplementation("maven.modrinth:spark:${property("deps.spark")}")
 }
 
 val additionalVersions: List<String> = (findProperty("publish.additionalVersions") as? String)

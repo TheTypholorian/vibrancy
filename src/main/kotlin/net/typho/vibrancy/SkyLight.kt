@@ -4,7 +4,10 @@ import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.*
+import com.mojang.blaze3d.textures.AddressMode
+import com.mojang.blaze3d.textures.FilterMode
+import com.mojang.blaze3d.textures.GpuTexture
+import com.mojang.blaze3d.textures.TextureFormat
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
@@ -26,7 +29,6 @@ import net.typho.vibrancy.util.ShadowMap
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
-import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL20.*
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import java.util.*
@@ -138,6 +140,7 @@ object SkyLight {
                         batch.size,
                         batch.pBaseVertex
                     )
+                    Vibrancy.drawCallsThisFrame++
                 }
             }
         }
@@ -313,6 +316,7 @@ object SkyLight {
                         batch.size,
                         batch.pBaseVertex
                     )
+                    Vibrancy.drawCallsThisFrame++
                 }
             }
         }
