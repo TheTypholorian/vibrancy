@@ -19,9 +19,10 @@ import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import org.lwjgl.opengl.GL11.GL_TRIANGLES
 import org.lwjgl.opengl.GL20.glGetUniformLocation
 import org.lwjgl.opengl.GL20.glUniform3i
-import org.lwjgl.opengl.GL30.glUniform1ui
 import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import org.lwjgl.system.Pointer
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.function.Consumer
 
 interface MultiSectionRenderer : AutoCloseable {
@@ -31,7 +32,7 @@ interface MultiSectionRenderer : AutoCloseable {
 
     fun uploadSection(x: Int, y: Int, z: Int, upload: Consumer<MultiDrawBatch>)
 
-    fun render(pass: RenderPass, offset: BlockPos, instanceCount: Int)
+    fun render(pass: RenderPass, origin: BlockPos)
 
     class MultiDraw(
         @JvmField
@@ -62,7 +63,7 @@ interface MultiSectionRenderer : AutoCloseable {
             upload.accept(batch.value)
         }
 
-        override fun render(pass: RenderPass, offset: BlockPos, instanceCount: Int) {
+        override fun render(pass: RenderPass, origin: BlockPos) {
             if (batches.isEmpty()) {
                 return
             }
@@ -81,46 +82,21 @@ interface MultiSectionRenderer : AutoCloseable {
 
             val offsetLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_RegionOffset") // TODO
 
-            if (instanceCount == 1) {
-                for (batch in batches.values) {
-                    glUniform3i(
-                        offsetLocation,
-                        region.originX - offset.x,
-                        region.originY - offset.y,
-                        region.originZ - offset.z
-                    )
-                    nglMultiDrawElementsBaseVertex(
-                        GL_TRIANGLES,
-                        batch.pElementCount,
-                        GlIndexType.UNSIGNED_INT.formatId,
-                        batch.pElementPointer,
-                        batch.size,
-                        batch.pBaseVertex
-                    )
-                }
-            } else {
-                val instanceLocation = glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_InstanceID") // TODO
-
-                for (batch in batches.values) {
-                    glUniform3i(
-                        offsetLocation,
-                        region.originX - offset.x,
-                        region.originY - offset.y,
-                        region.originZ - offset.z
-                    )
-
-                    repeat(instanceLocation) {
-                        glUniform1ui(instanceLocation, it)
-                        nglMultiDrawElementsBaseVertex(
-                            GL_TRIANGLES,
-                            batch.pElementCount,
-                            GlIndexType.UNSIGNED_INT.formatId,
-                            batch.pElementPointer,
-                            batch.size,
-                            batch.pBaseVertex
-                        )
-                    }
-                }
+            for (batch in batches.values) {
+                glUniform3i(
+                    offsetLocation,
+                    region.originX - origin.x,
+                    region.originY - origin.y,
+                    region.originZ - origin.z
+                )
+                nglMultiDrawElementsBaseVertex(
+                    GL_TRIANGLES,
+                    batch.pElementCount,
+                    GlIndexType.UNSIGNED_INT.formatId,
+                    batch.pElementPointer,
+                    batch.size,
+                    batch.pBaseVertex
+                )
             }
         }
     }
@@ -135,9 +111,11 @@ interface MultiSectionRenderer : AutoCloseable {
             private set
         var offsetBuffer: GpuBuffer? = null
             private set
-        var lastOffset: BlockPos? = null
+        var sections: List<RenderSection>? = null
             private set
-        var lastInstanceCount = 1
+        var sectionIndex = 0
+            private set
+        var lastOrigin: BlockPos? = null
             private set
 
         override fun close() {
@@ -147,6 +125,8 @@ interface MultiSectionRenderer : AutoCloseable {
             tempBatch = null
             offsetBuffer?.close()
             offsetBuffer = null
+            sections = null
+            sectionIndex = 0
         }
 
         override fun initialize(
@@ -154,12 +134,20 @@ interface MultiSectionRenderer : AutoCloseable {
             numPasses: Int
         ) {
             close()
+            this.sections = sections
+
+            if (sections.isEmpty()) {
+                return
+            }
+
             batch = MultiDrawIndirectBatch(sections.size * numPasses * ModelQuadFacing.COUNT)
             tempBatch = MultiDrawBatch(numPasses * ModelQuadFacing.COUNT)
             offsetBuffer = RenderSystem.getDevice().createBuffer(
                 null,
                 GpuBuffer.USAGE_COPY_DST or GpuBuffer.USAGE_UNIFORM,
+                (sections.size * numPasses * ModelQuadFacing.COUNT * 4 * Int.SIZE_BYTES).toLong()
             )
+            sectionIndex = 0
         }
 
         override fun uploadSection(
@@ -168,6 +156,12 @@ interface MultiSectionRenderer : AutoCloseable {
             z: Int,
             upload: Consumer<MultiDrawBatch>
         ) {
+            val sections = sections!!
+
+            if (sections.isEmpty()) {
+                return
+            }
+
             val batch = batch!!
             val tempBatch = tempBatch!!
             upload.accept(tempBatch)
@@ -179,10 +173,10 @@ interface MultiSectionRenderer : AutoCloseable {
             repeat(tempBatch.size) {
                 batch.put(
                     MemoryIntrinsics.getInt(pElementCount),
-                    lastInstanceCount,
+                    1,
                     MemoryIntrinsics.getAddress(pElementPointer).toInt(),
                     MemoryIntrinsics.getInt(pBaseVertex),
-                    0
+                    sectionIndex
                 )
 
                 pElementPointer += Pointer.POINTER_SIZE
@@ -191,13 +185,19 @@ interface MultiSectionRenderer : AutoCloseable {
             }
 
             tempBatch.delete()
+            sectionIndex++
         }
 
         override fun render(
             pass: RenderPass,
-            offset: BlockPos,
-            instanceCount: Int
+            origin: BlockPos
         ) {
+            val sections = sections!!
+
+            if (sections.isEmpty()) {
+                return
+            }
+
             val batch = batch!!
 
             if (batch.isEmpty()) {
@@ -216,27 +216,25 @@ interface MultiSectionRenderer : AutoCloseable {
             val encoder = backend.`vibrancy$encoder`()
             encoder as GlCommandEncoderAccessor
 
-            if (lastOffset != offset) {
-                lastOffset = offset
-            }
+            if (lastOrigin != origin) {
+                lastOrigin = origin
 
-            if (lastInstanceCount != instanceCount) {
-                var ptr = batch.ptr
+                val buffer = ByteBuffer.allocateDirect(sections.size * 4 * Int.SIZE_BYTES)
+                    .order(ByteOrder.nativeOrder())
 
-                repeat(batch.size) {
-                    MultiDrawIndirectBatch.setInstanceCount(ptr, instanceCount)
-                    ptr += 20
+                for (section in sections) {
+                    buffer.putInt(section.region.originX - origin.x)
+                    buffer.putInt(section.region.originY - origin.y)
+                    buffer.putInt(section.region.originZ - origin.z)
                 }
-
-                lastInstanceCount = instanceCount
             }
 
             for (batch in batch.values) {
                 glUniform3i(
                     offsetLocation,
-                    region.originX - offset.x,
-                    region.originY - offset.y,
-                    region.originZ - offset.z
+                    region.originX - origin.x,
+                    region.originY - origin.y,
+                    region.originZ - origin.z
                 )
                 nglMultiDrawElementsBaseVertex(
                     GL_TRIANGLES,
