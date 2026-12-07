@@ -14,6 +14,7 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.VibrancyInit
 import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.util.ShadowMap
 import org.joml.Vector3f
@@ -114,7 +115,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 0.25f))
                         add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 0.25f))
 
-                        add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
+                        add(line(Component.literal("Press ").append(VibrancyInit.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
@@ -122,8 +123,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
                     null
                 )
 
-                // TODO buffers
-                while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
+                // TODO this buffers input
+                while (VibrancyInit.debugReloadSelectedLight.consumeClick()) {
                     light.collectDirty = true
                     light.updateDirty = true
                 }

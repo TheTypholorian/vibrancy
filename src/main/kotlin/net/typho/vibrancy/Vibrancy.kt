@@ -4,7 +4,10 @@ import com.mojang.blaze3d.pipeline.BlendFunction
 import com.mojang.blaze3d.pipeline.ColorTargetState
 import com.mojang.blaze3d.pipeline.DepthStencilState
 import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.platform.*
+import com.mojang.blaze3d.platform.CompareOp
+import com.mojang.blaze3d.platform.DestFactor
+import com.mojang.blaze3d.platform.NativeImage
+import com.mojang.blaze3d.platform.SourceFactor
 import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
@@ -19,9 +22,6 @@ import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
-import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
-import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
@@ -200,12 +200,7 @@ object Vibrancy {
             RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
         }
     }
-    @JvmField
-    val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
-        "key.vibrancy.debug.reload_selected_light",
-        InputConstants.KEY_F8,
-        KeyMapping.Category.DEBUG
-    ))
+
     @JvmField
     val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
 
@@ -214,9 +209,6 @@ object Vibrancy {
 
     @JvmField
     val debugInfo = DebugScreenEntries.register(id("info"), VibrancyDebugInfo)
-
-    @JvmField
-    val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
 
     @JvmStatic
     fun RenderSection.isVisible(viewport: Viewport): Boolean {

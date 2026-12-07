@@ -23,7 +23,7 @@ import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.Entity
-import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.VibrancyInit
 import net.typho.vibrancy.mixin.collection.RenderSetupAccessor
 import net.typho.vibrancy.mixin.collection.RenderTypeAccessor
 import org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER
@@ -376,7 +376,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
                 .gameRenderState
                 .levelRenderState
                 .entityRenderStates
-                .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
+                .firstOrNull { it.getData(VibrancyInit.entityIdRenderStateKey) == entity.id }
                 ?: return@computeIfAbsent null
 
             render { pose, collector ->

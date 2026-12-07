@@ -121,7 +121,7 @@ class BlockLightStorage(
                             this.lights[pos] = if (oldLight?.state == state) {
                                 old.remove(pos)
                                 oldLight
-                            } else BlockLight(pos, state, this)
+                            } else BlockLight(pos, state)
                         }
 
                         // TODO neighbors
@@ -176,6 +176,8 @@ class BlockLightStorage(
         lightsUpdated = 0
 
         lights.values.forEach { light ->
+            val isClose by lazy { Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32) }
+
             if (light.collectDirty) {
                 light.collect()
                 light.collectDirty = false
@@ -183,7 +185,7 @@ class BlockLightStorage(
                 lightsCollected++
             }
 
-            if (light.animatedTextures.isNotEmpty() && Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
+            if (light.updateDirty || (light.animatedTextures.isNotEmpty() && isClose)) {
                 light.updateShadowMap()
                 lightsUpdated++
 
@@ -191,14 +193,11 @@ class BlockLightStorage(
                     light.updateDirty = false
                     light.numUpdates++
                 }
-            } else if (light.updateDirty) {
-                light.updateShadowMap()
-                light.updateDirty = false
-                light.numUpdates++
-                lightsUpdated++
             }
 
-            light.updateDynamicShadowMap(camera)
+            if (isClose) {
+                light.updateDynamicShadowMap(camera)
+            }
         }
 
         subtleLightsRendered = 0

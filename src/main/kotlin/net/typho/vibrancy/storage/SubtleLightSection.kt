@@ -18,7 +18,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
 import net.minecraft.world.level.chunk.LevelChunkSection
-import net.typho.vibrancy.ext.GlExtensions
+import net.typho.vibrancy.GlExtensions
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
