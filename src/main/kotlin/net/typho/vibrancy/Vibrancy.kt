@@ -4,10 +4,7 @@ import com.mojang.blaze3d.pipeline.BlendFunction
 import com.mojang.blaze3d.pipeline.ColorTargetState
 import com.mojang.blaze3d.pipeline.DepthStencilState
 import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.platform.CompareOp
-import com.mojang.blaze3d.platform.DestFactor
-import com.mojang.blaze3d.platform.NativeImage
-import com.mojang.blaze3d.platform.SourceFactor
+import com.mojang.blaze3d.platform.*
 import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
@@ -22,7 +19,14 @@ import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
+import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader
+import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
+import net.minecraft.client.Minecraft.getInstance
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.rendertype.OutputTarget
@@ -34,6 +38,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
+import net.minecraft.server.packs.PackType
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
@@ -42,10 +47,10 @@ import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
-import net.typho.vibrancy.storage.BlockLight
 import net.typho.vibrancy.storage.EntityShadowBuffer
+import net.typho.vibrancy.storage.RaytracedLight
 
-object Vibrancy {
+object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
 
     @JvmStatic
@@ -63,8 +68,8 @@ object Vibrancy {
     // used to bind sodium vertex attributes rather than vanilla attributes (in mixin.init.GlProgramMixin)
     @JvmField
     val chunkVertexShaders = setOf(
-        id("point_light/shadow_map"),
-        id("point_light/render"),
+        id("raytraced_light/shadow_map"),
+        id("raytraced_light/render"),
         id("subtle_light/render"),
         id("sky_light/shadow_map"),
         id("sky_light/render")
@@ -73,11 +78,11 @@ object Vibrancy {
     val normalVertexAttribute = VertexFormatAttribute("NORMAL", GlVertexAttributeFormat.BYTE, 3, true, false)
 
     @JvmField
-    val pointLightShadowMapPipeline = RenderPipelines.register(
+    val raytracedLightShadowMapPipeline = RenderPipelines.register(
         RenderPipeline.builder()
-            .withLocation(id("point_light/shadow_map"))
-            .withVertexShader(id("point_light/shadow_map"))
-            .withFragmentShader(id("point_light/shadow_map"))
+            .withLocation(id("raytraced_light/shadow_map"))
+            .withVertexShader(id("raytraced_light/shadow_map"))
+            .withFragmentShader(id("raytraced_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
             .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
@@ -87,11 +92,11 @@ object Vibrancy {
             .build()
     )
     @JvmField
-    val pointLightDynamicShadowMapPipeline = RenderPipelines.register(
+    val raytracedLightDynamicShadowMapPipeline = RenderPipelines.register(
         RenderPipeline.builder()
-            .withLocation(id("point_light/shadow_map_dynamic"))
-            .withVertexShader(id("point_light/shadow_map_dynamic"))
-            .withFragmentShader(id("point_light/shadow_map"))
+            .withLocation(id("raytraced_light/shadow_map_dynamic"))
+            .withVertexShader(id("raytraced_light/shadow_map_dynamic"))
+            .withFragmentShader(id("raytraced_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
             .withCull(true)
@@ -100,11 +105,11 @@ object Vibrancy {
             .build()
     )
     @JvmField
-    val pointLightRenderPipeline = RenderPipelines.register(
+    val raytracedLightRenderPipeline = RenderPipelines.register(
         RenderPipeline.builder()
-            .withLocation(id("point_light/render"))
-            .withVertexShader(id("point_light/render"))
-            .withFragmentShader(id("point_light/render"))
+            .withLocation(id("raytraced_light/render"))
+            .withVertexShader(id("raytraced_light/render"))
+            .withFragmentShader(id("raytraced_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
             .withSampler("u_MaterialTex")
@@ -120,11 +125,11 @@ object Vibrancy {
             .build()
     )
     @JvmField
-    val pointLightDynamicRenderPipeline = RenderPipelines.register(
+    val raytracedLightDynamicRenderPipeline = RenderPipelines.register(
         RenderPipeline.builder()
-            .withLocation(id("point_light/render_dynamic"))
-            .withVertexShader(id("point_light/render_dynamic"))
-            .withFragmentShader(id("point_light/render"))
+            .withLocation(id("raytraced_light/render_dynamic"))
+            .withVertexShader(id("raytraced_light/render_dynamic"))
+            .withFragmentShader(id("raytraced_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withSampler("u_BlockTex")
             .withSampler("u_MaterialTex")
@@ -203,20 +208,30 @@ object Vibrancy {
 			.setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
             .createRenderSetup()
     )
-    @JvmField
-    val emptyTexture = RenderSystem.getDevice().createTexture(
-        "Empty texture",
-        GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
-        TextureFormat.RGBA8,
-        1,
-        1,
-        1,
-        1
-    ).also { texture ->
-        NativeImage(1, 1, true).use {
-            RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
+    val emptyTexture by lazy {
+        RenderSystem.getDevice().createTexture(
+            "Empty texture",
+            GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
+            TextureFormat.RGBA8,
+            1,
+            1,
+            1,
+            1
+        ).also { texture ->
+            NativeImage(1, 1, true).use {
+                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
+            }
         }
     }
+    @JvmField
+    val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
+        "key.vibrancy.debug.reload_selected_light",
+        InputConstants.KEY_F8,
+        KeyMapping.Category.DEBUG
+    ))
+
+    @JvmField
+    val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
 
     @JvmField
     val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
@@ -300,10 +315,10 @@ object Vibrancy {
     }
 
     @JvmStatic
-    fun getBlockLightAt(pos: BlockPos): BlockLight? {
+    fun getBlockLightAt(pos: BlockPos): RaytracedLight? {
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`() ?: return null
         val storage = ((sectionManager.regions.getForChunk(pos.x shr 4, pos.y shr 4, pos.z shr 4) ?: return null) as RenderRegionExt).`vibrancy$getBlockLightStorage`() ?: return null
-        return storage.lights[pos]
+        return storage.raytracedLights[pos]
     }
 
     @JvmStatic
@@ -321,21 +336,29 @@ object Vibrancy {
         allBlockLightStorages().forEach { it.onSectionChanged(section) }
     }
 
-    @JvmStatic
-    fun onRenderStartMain() {
-        sectionsChangedThisFrame = 0
-        drawCallsThisFrame = 0
-    }
-
-    @JvmStatic
-    fun onRenderEndExtraction() {
-        EntityShadowBuffer.clear()
-        allBlockLightStorages().forEach { it.collectDynamic() }
-    }
-
-    @JvmStatic
-    fun onRenderEndMain() {
-        VibrancyDebugInfo.selectedLight = null
+    override fun onInitializeClient() {
+        LevelRenderEvents.START_MAIN.register {
+            sectionsChangedThisFrame = 0
+            drawCallsThisFrame = 0
+        }
+        LevelRenderEvents.END_EXTRACTION.register {
+            EntityShadowBuffer.clear()
+            allBlockLightStorages().forEach { it.collectDynamic() }
+        }
+        LevelRenderEvents.END_MAIN.register {
+            VibrancyDebugInfo.selectedLight = null
+        }
+        LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
+            onRenderAfterOpaqueTerrain()
+        }
+        // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
+        LevelRenderEvents.BEFORE_GIZMOS.register {
+            val cameraPos = getInstance().gameRenderer.mainCamera.position()
+            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+            val target = getInstance().mainRenderTarget
+            allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
+        }
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
     }
 
     @JvmStatic
@@ -349,12 +372,4 @@ object Vibrancy {
         SkyLight.render(camera, target)
     }
 
-    @JvmStatic
-    fun onRenderAfterEntitiesRendered() {
-        val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
-        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-        val target = Minecraft.getInstance().mainRenderTarget
-
-        allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
-    }
 }

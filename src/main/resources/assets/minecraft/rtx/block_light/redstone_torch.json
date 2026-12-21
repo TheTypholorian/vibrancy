@@ -1,0 +1,15 @@
+{
+  "type": "vibrancy:subtle",
+  "color": [ 1, 0, 0 ],
+  "enabled": {
+    "default": false,
+    "entries": [
+      {
+        "matches": {
+          "lit": "true"
+        },
+        "value": true
+      }
+    ]
+  }
+}

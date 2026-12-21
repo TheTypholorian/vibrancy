@@ -14,8 +14,7 @@ import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
-import net.typho.vibrancy.VibrancyInit
-import net.typho.vibrancy.storage.BlockLight
+import net.typho.vibrancy.storage.RaytracedLight
 import net.typho.vibrancy.util.ShadowMap
 import org.joml.Vector3f
 import java.text.NumberFormat
@@ -24,7 +23,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
     @JvmField
     val numberFormat = NumberFormat.getInstance()
     @JvmField
-    var selectedLight: BlockLight? = null
+    var selectedLight: RaytracedLight? = null
 
     init {
         numberFormat.setMaximumFractionDigits(2)
@@ -39,7 +38,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
         val allBlockLightStorages = Vibrancy.allBlockLightStorages()
 
         val group = Vibrancy.id("group")
-        val numBlockLights = allBlockLightStorages.sumOf { it.lights.size }
+        val numBlockLights = allBlockLightStorages.sumOf { it.raytracedLights.size }
         val numSubtleLights = allBlockLightStorages.sumOf { it.subtleLights.size }
         val numberFormat = NumberFormat.getInstance()
 
@@ -55,9 +54,9 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Sections changed: ${Vibrancy.sectionsChangedThisFrame}")
         displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame}")
 
-        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Point Lights")
-        val avgCollects = allBlockLightStorages.flatMap { it.lights.values.map { it.numCollects } }.average()
-        val avgUpdates = allBlockLightStorages.flatMap { it.lights.values.map { it.numUpdates } }.average()
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Raytraced Lights")
+        val avgCollects = allBlockLightStorages.flatMap { it.raytracedLights.values.map { it.numCollects } }.average()
+        val avgUpdates = allBlockLightStorages.flatMap { it.raytracedLights.values.map { it.numUpdates } }.average()
         displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollects)})")
         displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgUpdates)})")
         displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
@@ -79,10 +78,10 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
 
-        checkCount("Block lights", BlockLight.count, numBlockLights)
-        checkCount("Block light batches", BlockLight.BatchGroup.count, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.batches.size } })
-        checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
-        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.lights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
+        checkCount("Block lights", RaytracedLight.count, numBlockLights)
+        checkCount("Block light batches", RaytracedLight.BatchGroup.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.batches.size } })
+        checkCount("Shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
+        checkCount("Translucent shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
     }
 
     @JvmStatic
@@ -102,7 +101,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                 graphics.tooltip(
                     Minecraft.getInstance().font,
                     buildList {
-                        add(line("Point Light at x=${light.pos.x}, y=${light.pos.y}, z=${light.pos.z}"))
+                        add(line("Raytraced Light at x=${light.pos.x}, y=${light.pos.y}, z=${light.pos.z}"))
                         add(line(Component.literal("- Block: ").append(light.state.block.name)))
                         add(line("- Crosses ${light.sections.size} region(s), ${light.sections.values.sumOf { it.size }} section(s)"))
                         add(line("- Collected ${light.numCollects} times${if (light.collectDirty) " (dirty)" else ""}"))
@@ -116,7 +115,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 0.5f))
                         add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 0.5f))
 
-                        add(line(Component.literal("Press ").append(VibrancyInit.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
+                        add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
@@ -125,7 +124,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                 )
 
                 // TODO this buffers input
-                while (VibrancyInit.debugReloadSelectedLight.consumeClick()) {
+                while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
                     light.collectDirty = true
                     light.updateDirty = true
                 }

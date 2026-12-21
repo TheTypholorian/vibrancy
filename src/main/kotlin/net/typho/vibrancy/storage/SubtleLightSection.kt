@@ -17,7 +17,9 @@ import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
+import net.minecraft.util.ARGB
 import net.minecraft.world.level.chunk.LevelChunkSection
+import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.GlExtensions
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
@@ -26,7 +28,6 @@ import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
 import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
 import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
 import net.typho.vibrancy.mixin.render.RenderPassAccessor
-import net.typho.vibrancy.storage.BlockLightStorage.Companion.isSubtleLight
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.*
 import org.lwjgl.opengl.GL13.GL_TEXTURE0
@@ -113,13 +114,13 @@ open class SubtleLightSection(
                 repeat(SIZE) { z ->
                     pos.z = origin.z + z - 1
 
-                    val block = level.getBlockState(pos)
+                    val state = level.getBlockState(pos)
 
-                    if (block.isSubtleLight()) {
+                    BlockLightType.Subtle.registry[state]?.let { info ->
                         val index = (yIndex + z * SIZE * SIZE) * 3
-                        data.put(index, 217.toByte()) // red
-                        data.put(index + 1, 145.toByte()) // green
-                        data.put(index + 2, 15.toByte()) // blue
+                        data.put(index, ARGB.red(info.color).toByte())
+                        data.put(index + 1, ARGB.green(info.color).toByte())
+                        data.put(index + 2, ARGB.blue(info.color).toByte())
                     }
                 }
             }

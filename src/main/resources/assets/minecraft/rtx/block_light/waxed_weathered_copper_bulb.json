@@ -1,0 +1,17 @@
+{
+  "type": "vibrancy:raytraced",
+  "color": [ 1, 0.86, 0.6 ],
+  "brightness": 0.3,
+  "radius": 16,
+  "enabled": {
+    "default": true,
+    "entries": [
+      {
+        "matches": {
+          "lit": "false"
+        },
+        "value": false
+      }
+    ]
+  }
+}

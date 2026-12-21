@@ -2,7 +2,7 @@ package net.typho.vibrancy.util
 
 import com.mojang.blaze3d.pipeline.TextureTarget
 import com.mojang.blaze3d.systems.RenderSystem
-import net.typho.vibrancy.storage.BlockLight
+import net.typho.vibrancy.storage.RaytracedLight
 
 class ShadowMap(
     @JvmField
@@ -32,7 +32,7 @@ class ShadowMap(
             private set
 
         @JvmField
-        val emptyBlockMap = TextureTarget("Empty block shadow map", BlockLight.TEXTURE_SIZE * 6, BlockLight.TEXTURE_SIZE, true)
+        val emptyBlockMap = TextureTarget("Empty block shadow map", RaytracedLight.TEXTURE_SIZE * 6, RaytracedLight.TEXTURE_SIZE, true)
 
         init {
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
