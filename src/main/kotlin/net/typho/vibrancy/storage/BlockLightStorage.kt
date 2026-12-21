@@ -277,18 +277,28 @@ class BlockLightStorage(
                 val stack = PoseStack()
 
                 raytracedLights.values.forEach {
-                    if (!it.isCulled(viewport)) {
-                        ShapeRenderer.renderShape(
-                            stack,
-                            buffer,
-                            Shapes.block(),
-                            it.pos.x - camera.x,
-                            it.pos.y - camera.y,
-                            it.pos.z - camera.z,
-                            if (it.isCulled(viewport)) 0xFFFF0000.toInt() else 0xFF00FF00.toInt(),
-                            5f
-                        )
-                    }
+                    ShapeRenderer.renderShape(
+                        stack,
+                        buffer,
+                        Shapes.block(),
+                        it.pos.x - camera.x,
+                        it.pos.y - camera.y,
+                        it.pos.z - camera.z,
+                        if (it.isCulled(viewport)) {
+                            if (it.shadowMap.translucent == null) {
+                                0xFFFF0000.toInt()
+                            } else {
+                                0xFFFF00FF.toInt()
+                            }
+                        } else {
+                            if (it.shadowMap.translucent == null) {
+                                0xFF00FF00.toInt()
+                            } else {
+                                0xFF00FFFF.toInt()
+                            }
+                        },
+                        5f
+                    )
                 }
 
                 buffers.endLastBatch()
@@ -341,9 +351,9 @@ class BlockLightStorage(
         }
     }
 
-    fun collectDynamic() {
+    fun collectDynamic(viewport: Viewport) {
         raytracedLights.values.forEach {
-            it.collectDynamic()
+            it.collectDynamic(viewport)
         }
     }
 

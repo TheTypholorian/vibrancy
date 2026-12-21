@@ -48,6 +48,7 @@ import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import org.lwjgl.opengl.GL33.glBindSampler
 import java.nio.BufferOverflowException
 import java.util.*
+import kotlin.math.ceil
 
 open class RaytracedLight(
     @JvmField
@@ -88,7 +89,7 @@ open class RaytracedLight(
         protected set
     var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
         protected set
-    var dynamic: Map<Identifier, List<MultiDrawBatch>> = mapOf()
+    var dynamic: List<EntityShadowBuffer.RenderInfo> = listOf()
         protected set
     val numShadowMaps: Int
         get() {
@@ -169,9 +170,10 @@ open class RaytracedLight(
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
         val sections = mutableMapOf<RenderRegion, MutableList<RenderSection>>()
 
-        for (x in ((pos.x - info.radius.toInt()) shr 4)..((pos.x + info.radius.toInt()) shr 4)) {
-            for (y in ((pos.y - info.radius.toInt()) shr 4)..((pos.y + info.radius.toInt()) shr 4)) {
-                for (z in ((pos.z - info.radius.toInt()) shr 4)..((pos.z + info.radius.toInt()) shr 4)) {
+        val radius = ceil(info.radius).toInt()
+        for (x in ((pos.x - radius) / 16)..((pos.x + radius) / 16)) {
+            for (y in ((pos.y - radius) / 16)..((pos.y + radius) / 16)) {
+                for (z in ((pos.z - radius) / 16)..((pos.z + radius) / 16)) {
                     val region = sectionManager.regions.getForChunk(x, y, z) ?: continue
                     val section = (region as RenderRegionAccessor).`vibrancy$sections`()[LocalSectionIndex.pack(x, y, z)] ?: continue
                     sections.computeIfAbsent(region) { mutableListOf() }.add(section)
@@ -303,7 +305,7 @@ open class RaytracedLight(
                 true
             )
 
-            val dynamic = dynamic.mapKeys { (texture, batches) -> Minecraft.getInstance().textureManager.getTexture(texture).textureView }
+            val dynamic = dynamic.condense().mapKeys { (texture, batches) -> Minecraft.getInstance().textureManager.getTexture(texture).textureView }
 
             updateShadowMap(Vibrancy.raytracedLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid") { pass, backend, encoder ->
                 glUniform3f(
@@ -494,23 +496,27 @@ open class RaytracedLight(
         return true
     }
 
-    fun collectDynamic() {
+    fun collectDynamic(viewport: Viewport) {
         val level = Minecraft.getInstance().level ?: return
         val entities = level.getEntities(null, AABB.ofSize(pos.center, info.radius * 2.0, info.radius * 2.0, info.radius * 2.0))
         val blockEntities = mutableListOf<BlockPos>()
 
-        for (x in ((pos.x - info.radius.toInt()) shr 4)..((pos.x + info.radius.toInt()) shr 4)) {
-            for (z in ((pos.z - info.radius.toInt()) shr 4)..((pos.z + info.radius.toInt()) shr 4)) {
+        val radius = ceil(info.radius).toInt().coerceAtMost(8)
+        val radiusSquared = info.radius * info.radius
+        for (x in ((pos.x - radius) shr 4)..((pos.x + radius) shr 4)) {
+            for (z in ((pos.z - radius) shr 4)..((pos.z + radius) shr 4)) {
                 @Suppress("UNNECESSARY_SAFE_CALL")
-                level.getChunk(x, z)?.let { it.blockEntities.keys.filterTo(blockEntities) { it.distSqr(pos) < info.radius * info.radius } }
+                level.getChunk(x, z)?.let { it.blockEntities.keys.filterTo(blockEntities) { it.distSqr(pos) < radiusSquared } }
             }
         }
 
-        dynamic = (entities.mapNotNull { EntityShadowBuffer.getOrRender(it) } + blockEntities.mapNotNull { EntityShadowBuffer.getOrRender(it) }).condense()
+        dynamic = entities.mapNotNull { EntityShadowBuffer.getOrRender(it) } + blockEntities.mapNotNull { EntityShadowBuffer.getOrRender(it, viewport) }
     }
 
     fun renderDynamic(pass: RenderPass, camera: CameraTransform): Boolean {
         // TODO culling
+
+        val dynamic = dynamic.filter { it.isVisible }.condense()
 
         if (dynamic.isEmpty()) {
             return true

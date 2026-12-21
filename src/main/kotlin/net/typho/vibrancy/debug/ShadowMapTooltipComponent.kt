@@ -12,9 +12,12 @@ open class ShadowMapTooltipComponent(
     @JvmField
     val texture: GpuTextureView,
     @JvmField
-    val scale: Float
+    val width: Int
 ) : ClientTooltipComponent {
-    override fun getWidth(font: Font) = (texture.getWidth(0) * scale).toInt()
+    @JvmField
+    val scale = width / texture.getWidth(0).toFloat()
+
+    override fun getWidth(font: Font) = width
 
     override fun getHeight(font: Font) = (texture.getHeight(0) * scale).toInt()
 

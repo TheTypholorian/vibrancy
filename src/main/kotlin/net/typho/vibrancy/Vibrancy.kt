@@ -26,7 +26,6 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
-import net.minecraft.client.Minecraft.getInstance
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.RenderPipelines
 import net.minecraft.client.renderer.rendertype.OutputTarget
@@ -343,33 +342,29 @@ object Vibrancy : ClientModInitializer {
         }
         LevelRenderEvents.END_EXTRACTION.register {
             EntityShadowBuffer.clear()
-            allBlockLightStorages().forEach { it.collectDynamic() }
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+            allBlockLightStorages().forEach { it.collectDynamic(viewport) }
         }
         LevelRenderEvents.END_MAIN.register {
             VibrancyDebugInfo.selectedLight = null
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            onRenderAfterOpaqueTerrain()
+            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
+            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+            val target = Minecraft.getInstance().mainRenderTarget
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+            allBlockLightStorages().forEach { it.render(camera, target, viewport) }
+            //SkyLight.render(camera, target)
         }
         // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
         LevelRenderEvents.BEFORE_GIZMOS.register {
-            val cameraPos = getInstance().gameRenderer.mainCamera.position()
+            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = getInstance().mainRenderTarget
+            val target = Minecraft.getInstance().mainRenderTarget
             allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
         }
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
-    }
-
-    @JvmStatic
-    fun onRenderAfterOpaqueTerrain() {
-        val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
-        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-        val target = Minecraft.getInstance().mainRenderTarget
-        val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
-
-        allBlockLightStorages().forEach { it.render(camera, target, viewport) }
-        SkyLight.render(camera, target)
     }
 
 }

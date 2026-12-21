@@ -6,8 +6,6 @@ import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.textures.TextureFormat
 import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
@@ -37,19 +35,6 @@ import kotlin.math.sin
 
 object SkyLight {
     const val TEXTURE_SIZE = 4096
-    // TODO make a better way to create a depth-only fbo that doesn't cause memory leaks
-    @JvmField
-    val dummyColorShadowMap = RenderSystem.getDevice().createTexture(
-        { "Dummy sky light shadow map (color)" },
-        GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING,
-        TextureFormat.RGBA8,
-        TEXTURE_SIZE,
-        TEXTURE_SIZE,
-        1,
-        1
-    )
-    @JvmField
-    val dummyColorShadowMapView = RenderSystem.getDevice().createTextureView(dummyColorShadowMap)
 
     @JvmField
     val shadowMap = ShadowMap(TEXTURE_SIZE, TEXTURE_SIZE, "Sky light shadow map")

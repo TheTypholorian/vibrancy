@@ -112,8 +112,10 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         }
 
                         add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 0.5f))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 0.5f))
+                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 144))
+                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 144))
+
+                        add(line(if (light.shadowMap.translucent == null) "No translucent" else "Has translucent"))
 
                         add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },
@@ -140,9 +142,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(line("- Direction: ${SkyLight.lightDirection.toString(numberFormat)}"))
                         add(line("- Color: ${SkyLight.lightColor.xyz(Vector3f()).mul(SkyLight.lightColor.w).toString(numberFormat)}"))
 
-                        val scale = 256f / SkyLight.TEXTURE_SIZE
                         add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(SkyLight.dummyColorShadowMapView, scale))
+                        add(ShadowMapTooltipComponent(SkyLight.shadowMap.solid.colorTextureView!!, 256))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,

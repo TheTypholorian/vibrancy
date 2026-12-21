@@ -12,11 +12,10 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRend
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.typho.vibrancy.SkyLight;
 import net.typho.vibrancy.Vibrancy;
+import net.typho.vibrancy.ext.RenderRegionExt;
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor;
 import net.typho.vibrancy.storage.BlockLightStorage;
-import net.typho.vibrancy.ext.RenderRegionExt;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

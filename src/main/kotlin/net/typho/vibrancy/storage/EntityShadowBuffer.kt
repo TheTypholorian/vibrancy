@@ -2,7 +2,6 @@ package net.typho.vibrancy.storage
 
 import com.mojang.blaze3d.buffers.GpuBuffer
 import com.mojang.blaze3d.opengl.GlConst
-import com.mojang.blaze3d.opengl.GlConst.GL_ARRAY_BUFFER
 import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.*
@@ -13,6 +12,9 @@ import net.caffeinemc.mods.sodium.api.util.NormI8
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter
 import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializerRegistry
 import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
+import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
+import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
+import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.mixin.core.GlBufferAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.OutlineBufferSource
@@ -21,11 +23,16 @@ import net.minecraft.client.renderer.SubmitNodeStorage
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.Entity
 import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.Vibrancy.isVisible
+import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.RenderSetupAccessor
 import net.typho.vibrancy.mixin.collection.RenderTypeAccessor
+import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER
 import org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER
 import org.lwjgl.opengl.GL20.glEnableVertexAttribArray
 import org.lwjgl.opengl.GL20.glVertexAttribPointer
@@ -306,7 +313,9 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     data class RenderInfo(
         // keys are texture IDs
         @JvmField
-        val batches: Map<Identifier, MultiDrawBatch>
+        val batches: Map<Identifier, MultiDrawBatch>,
+        @JvmField
+        val isVisible: Boolean
     ) : AutoCloseable {
         override fun close() {
             batches.values.forEach { it.delete() }
@@ -314,7 +323,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     }
 
     @JvmStatic
-    fun render(renderer: (PoseStack, SubmitNodeCollector) -> Unit): RenderInfo {
+    fun render(isVisible: Boolean, renderer: (PoseStack, SubmitNodeCollector) -> Unit): RenderInfo {
         if (currentDraw != null) {
             throw IllegalStateException("Must end the current draw before starting a new one")
         }
@@ -364,7 +373,8 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
                     batch.maxElementCount = maxElementCount.toLong()
 
                     batch
-                }
+                },
+            isVisible
         )
     }
 
@@ -378,8 +388,15 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
                 .entityRenderStates
                 .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
                 ?: return@computeIfAbsent null
+            val camera = Minecraft.getInstance().gameRenderer.mainCamera
 
-            render { pose, collector ->
+            render(Minecraft.getInstance().entityRenderDispatcher.shouldRender(
+                entity,
+                camera.cullFrustum,
+                camera.position().x,
+                camera.position().y,
+                camera.position().z
+            )) { pose, collector ->
                 val camera = Minecraft.getInstance().gameRenderer.mainCamera.position()
 
                 Minecraft.getInstance().entityRenderDispatcher.submit(
@@ -396,7 +413,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     }
 
     @JvmStatic
-    fun getOrRender(blockEntityPos: BlockPos): RenderInfo? {
+    fun getOrRender(blockEntityPos: BlockPos, viewport: Viewport): RenderInfo? {
         return blockEntities.computeIfAbsent(blockEntityPos.immutable()) { pos ->
             val renderState = Minecraft.getInstance()
                 .gameRenderer
@@ -406,7 +423,13 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
                 .firstOrNull { it.blockPos == pos }
                 ?: return@computeIfAbsent null
 
-            render { pose, collector ->
+            val section = SectionPos.of(blockEntityPos)
+            val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
+            val sections = (sectionManager.regions.getForChunk(section.x, section.y, section.z) as RenderRegionAccessor).`vibrancy$sections`()
+
+            render(
+                sections[LocalSectionIndex.pack(section.x, section.y, section.z)].isVisible(viewport)
+            ) { pose, collector ->
                 val camera = Minecraft.getInstance().gameRenderer.mainCamera.position()
 
                 pose.pushPose()
