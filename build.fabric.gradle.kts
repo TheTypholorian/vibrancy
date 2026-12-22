@@ -19,27 +19,7 @@ fletchingTable {
     }
 }
 
-val accessWidener = if (stonecutter.current.version > "1.21.11") project.file("build/resources/main/vibrancy.accesswidener") else rootProject.file("src/main/resources/vibrancy.accesswidener")
-
-if (!accessWidener.exists()) {
-    accessWidener.parentFile.mkdirs()
-    accessWidener.createNewFile()
-    accessWidener.writeText("accessWidener v2 ${if (stonecutter.current.version > "1.21.11") "official" else "named"}")
-}
-
-if (stonecutter.current.version > "1.21.11") {
-    val genAW = tasks.register("genAccessWidener") {
-        inputs.file(accessWidener)
-
-        doLast {
-            accessWidener.writeText(accessWidener.readText().replaceFirst("named", "official"))
-        }
-    }
-
-    tasks.processResources {
-        finalizedBy(genAW)
-    }
-}
+val accessWidener = rootProject.file("src/main/resources/vibrancy.accesswidener")
 
 modstitch {
     modLoaderVersion = property("deps.loader_version") as String

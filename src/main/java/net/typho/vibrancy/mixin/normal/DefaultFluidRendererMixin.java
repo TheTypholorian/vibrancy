@@ -21,7 +21,7 @@ public class DefaultFluidRendererMixin {
             method = "writeQuad",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/caffeinemc/mods/sodium/client/model/quad/ModelQuadView;getTexU(I)F"
+                    target = "Lnet/caffeinemc/mods/sodium/client/model/quad/ModelQuadView;sodium$getTexU(I)F"
             )
     )
     private void bufferQuad(
@@ -36,6 +36,6 @@ public class DefaultFluidRendererMixin {
             @Local(name = "i") int i,
             @Local(name = "out") ChunkVertexEncoder.Vertex out
     ) {
-        ((ChunkVertexExt) out).vibrancy$setNormal(quad.getVertexNormal(i));
+        ((ChunkVertexExt) out).vibrancy$setNormal(quad.sodium$getVertexNormal(i));
     }
 }

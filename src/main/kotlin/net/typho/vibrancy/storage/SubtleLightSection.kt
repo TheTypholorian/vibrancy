@@ -1,5 +1,6 @@
 package net.typho.vibrancy.storage
 
+import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.opengl.GlSampler
 import com.mojang.blaze3d.opengl.GlStateManager
@@ -8,8 +9,8 @@ import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
-import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
+import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
+import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
@@ -17,23 +18,20 @@ import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
 import net.minecraft.core.BlockPos
+import net.minecraft.core.SectionPos
 import net.minecraft.util.ARGB
-import net.minecraft.world.level.chunk.LevelChunkSection
 import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.GlExtensions
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
+import net.typho.vibrancy.ext.DrawContextExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
 import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
 import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import org.lwjgl.opengl.GL11.*
 import org.lwjgl.opengl.GL12.*
 import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL20.glGetUniformLocation
-import org.lwjgl.opengl.GL20.glUniform3f
-import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import org.lwjgl.opengl.GL33.glBindSampler
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -43,14 +41,14 @@ open class SubtleLightSection(
     var section: RenderSection
 ) : AutoCloseable {
     companion object {
-        const val SIZE = LevelChunkSection.SECTION_WIDTH + 2 // padding
+        const val SIZE = SectionPos.SECTION_SIZE + 2 // padding
 
         var count = 0
             private set
     }
 
     @JvmField
-    val batch = MultiDrawBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
+    val batch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
     @JvmField
     val texture = glGenTextures()
     @JvmField
@@ -149,14 +147,18 @@ open class SubtleLightSection(
         glBindTexture(GL_TEXTURE_3D, 0)
     }
 
-    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport): Boolean {
+    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext): Boolean {
+        context as DrawContextExt
+
         if (!section.isVisible(viewport)) {
             return false
         }
 
         val resources = section.region.resources ?: return false
-        val tessellation = resources.tessellation ?: return false
-        tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
+
+        val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+        pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+        pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
 
         pass as RenderPassAccessor
         val backend = pass.`vibrancy$backend`()
@@ -165,6 +167,7 @@ open class SubtleLightSection(
         val encoder = backend.`vibrancy$encoder`()
         encoder as GlCommandEncoderAccessor
 
+        // TODO
         val lightTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_LightTex"] as Uniform.Sampler
 
         val lightSampler = RenderSystem.getSamplerCache().getSampler(
@@ -180,21 +183,12 @@ open class SubtleLightSection(
         glBindTexture(GL_TEXTURE_3D, texture)
         glBindSampler(lightTexUniform.samplerIndex, (lightSampler as GlSampler).id)
 
-        glUniform3f(
-            glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_WorldOffset"), // TODO
+        context.`vibrancy$updateWorld`(
             (section.region.originX - camera.intX) - camera.fracX,
             (section.region.originY - camera.intY) - camera.fracY,
             (section.region.originZ - camera.intZ) - camera.fracZ
         )
-        GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
-        nglMultiDrawElementsBaseVertex(
-            tessellation.primitiveType.id,
-            batch.pElementCount,
-            GlIndexType.UNSIGNED_INT.formatId,
-            batch.pElementPointer,
-            batch.size,
-            batch.pBaseVertex
-        )
+        batch.draw(context)
         Vibrancy.drawCallsThisFrame++
 
         return true

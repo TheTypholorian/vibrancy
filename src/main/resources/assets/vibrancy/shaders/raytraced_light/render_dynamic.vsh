@@ -1,6 +1,7 @@
 #version 330 core
 
 #moj_import <sodium:globals.glsl>
+#moj_import <vibrancy:raytraced_light_info.glsl>
 
 in vec3 Position;
 in vec2 UV0;
@@ -8,7 +9,6 @@ in vec4 Color;
 in vec3 Normal;
 
 uniform vec3 u_CameraPos;
-uniform vec3 u_LightOffset;
 
 out vec3 v_Position;
 out vec2 v_TexCoord;

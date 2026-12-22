@@ -1,6 +1,7 @@
 #version 330 core
 
 #moj_import <vibrancy:shadow_map.glsl>
+#moj_import <vibrancy:raytraced_light_info.glsl>
 
 in vec3 Position;
 in vec2 UV0;
@@ -16,12 +17,9 @@ out vec2 v_TexCoord;
 out vec4 v_Color;
 
 void main() {
-    float lightRadius = 16.0; // TODO
-    vec3 lightOffset = vec3(0.5); // TODO
-
-    vec3 dir = Position + u_CameraPos - lightOffset;
+    vec3 dir = Position + u_CameraPos - u_LightOffset;
     vec2 coords = faceAndDirectionToShadowCoords(dir, u_Face);
-    float distance = faceAndDirectionToDistance(dir, u_Face) / lightRadius;
+    float distance = faceAndDirectionToDistance(dir, u_Face) / u_LightRadius;
 
     gl_Position = vec4(faceRelativeToAbsolute(coords, u_Face), distance * 2 - 1, 1);
     v_AlphaCutoff = 0.1;

@@ -1,11 +1,10 @@
 package net.typho.vibrancy.storage
 
-import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import com.mojang.blaze3d.vertex.PoseStack
+import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
@@ -13,18 +12,13 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.ShapeRenderer
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.phys.shapes.Shapes
 import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
-import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import org.joml.Vector3i
 import java.util.*
 
@@ -167,15 +161,15 @@ class BlockLightStorage(
 
     fun isSectionInBounds(x: Int, y: Int, z: Int) = x in (region.chunkX until region.chunkX + RenderRegion.REGION_WIDTH) && y in (region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT) && z in (region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH)
 
-    fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport) {
+    fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, context: DrawContext) {
         lightsRendered = 0
         lightsCollected = 0
         lightsUpdated = 0
 
         for (light in raytracedLights.values) {
-            if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32)) {
+            if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32) /* TODO */) {
                 if (light.animatedTextures.isNotEmpty()) {
-                    light.updateShadowMap()
+                    light.updateShadowMap(context)
                     lightsUpdated++
 
                     if (light.updateDirty) {
@@ -184,7 +178,7 @@ class BlockLightStorage(
                     }
                 }
 
-                light.updateDynamicShadowMap(camera)
+                light.updateDynamicShadowMap(camera, context)
             }
         }
 
@@ -194,15 +188,13 @@ class BlockLightStorage(
                 light.collectDirty = false
                 light.numCollects++
                 lightsCollected++
-                break
             }
 
             if (light.updateDirty) {
-                light.updateShadowMap()
+                light.updateShadowMap(context)
                 lightsUpdated++
-                light.updateDirty = false
+                //light.updateDirty = false
                 light.numUpdates++
-                break
             }
         }
 
@@ -230,11 +222,12 @@ class BlockLightStorage(
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 { "Render raytraced lights" },
                 target.colorTextureView!!,
-                OptionalInt.empty(),
+                Optional.empty(),
                 target.depthTextureView!!,
                 OptionalDouble.empty()
             ).use { pass ->
                 pass.setPipeline(Vibrancy.raytracedLightRenderPipeline)
+                context.setContext(pass, Vibrancy.raytracedLightRenderPipeline)
                 pass.bindTexture(
                     "u_BlockTex",
                     @Suppress("DEPRECATION")
@@ -264,13 +257,16 @@ class BlockLightStorage(
                         .`vibrancy$uniformBufferManager`()
                         .uniformBuffer
                 )
+
                 raytracedLights.values.forEach {
-                    if (it.render(pass, camera, viewport)) {
+                    if (it.render(pass, camera, viewport, context)) {
                         lightsRendered++
                     }
                 }
             }
 
+            // TODO
+            /*
             if (Minecraft.getInstance().debugEntries.isCurrentlyEnabled(Vibrancy.debugInfo)) {
                 val buffers = Minecraft.getInstance().renderBuffers().bufferSource()
                 val buffer = buffers.getBuffer(Vibrancy.debugLinesRenderType)
@@ -303,17 +299,19 @@ class BlockLightStorage(
 
                 buffers.endLastBatch()
             }
+             */
         }
 
         if (subtleLights.isNotEmpty()) {
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 { "Render subtle lights" },
                 target.colorTextureView!!,
-                OptionalInt.empty(),
+                Optional.empty(),
                 target.depthTextureView!!,
                 OptionalDouble.empty()
             ).use { pass ->
                 pass.setPipeline(Vibrancy.subtleLightRenderPipeline)
+                context.setContext(pass, Vibrancy.subtleLightRenderPipeline)
                 pass.bindTexture(
                     "u_BlockTex",
                     @Suppress("DEPRECATION")
@@ -333,18 +331,9 @@ class BlockLightStorage(
                         .uniformBuffer
                 )
 
-                pass as RenderPassAccessor
-                val backend = pass.`vibrancy$backend`()
-                backend as GlRenderPass
-                backend as GlRenderPassAccessor
-                val encoder = backend.`vibrancy$encoder`()
-                encoder as GlCommandEncoderAccessor
-
-                if (encoder.`vibrancy$trySetup`(backend, listOf())) {
-                    subtleLights.values.forEach {
-                        if (it.render(pass, camera, viewport)) {
-                            subtleLightsRendered++
-                        }
+                subtleLights.values.forEach {
+                    if (it.render(pass, camera, viewport, context)) {
+                        subtleLightsRendered++
                     }
                 }
             }
@@ -357,12 +346,12 @@ class BlockLightStorage(
         }
     }
 
-    fun renderDynamic(camera: CameraTransform, target: RenderTarget) {
+    fun renderDynamic(camera: CameraTransform, target: RenderTarget, context: DrawContext) {
         if (raytracedLights.isNotEmpty()) {
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 { "Render raytraced lights on entities" },
                 target.colorTextureView!!,
-                OptionalInt.empty(),
+                Optional.empty(),
                 target.depthTextureView!!,
                 OptionalDouble.empty()
             ).use { pass ->
@@ -373,8 +362,10 @@ class BlockLightStorage(
                         .`vibrancy$uniformBufferManager`()
                         .uniformBuffer
                 )
+                context.setContext(pass, Vibrancy.raytracedLightDynamicRenderPipeline)
+
                 raytracedLights.values.forEach {
-                    it.renderDynamic(pass, camera)
+                    it.renderDynamic(pass, camera, context)
                 }
             }
         }

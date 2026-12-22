@@ -3,11 +3,11 @@ package net.typho.vibrancy.mixin.normal;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import net.caffeinemc.mods.sodium.api.memory.MemoryIntrinsics;
-import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexFormat;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.ChunkVertexEncoder;
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.impl.CompactChunkVertex;
-import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.ext.ChunkVertexExt;
 import org.spongepowered.asm.mixin.Debug;
 import org.spongepowered.asm.mixin.Mixin;
@@ -48,22 +48,14 @@ public class CompactChunkVertexMixin {
         return constant + 4L;
     }
 
-    @ModifyConstant(
-            method = "<clinit>",
-            constant = @Constant(intValue = 20)
-    )
-    private static int vertexStride(int constant) {
-        return constant + 4;
-    }
-
     @WrapOperation(
             method = "<clinit>",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/caffeinemc/mods/sodium/client/gl/attribute/GlVertexFormat$Builder;build()Lnet/caffeinemc/mods/sodium/client/gl/attribute/GlVertexFormat;"
+                    target = "Lcom/mojang/blaze3d/vertex/VertexFormat$Builder;build()Lcom/mojang/blaze3d/vertex/VertexFormat;"
             )
     )
-    private static GlVertexFormat buildFormat(GlVertexFormat.Builder instance, Operation<GlVertexFormat> original) {
-        return original.call(instance.addElement(Vibrancy.normalVertexAttribute, 4, 20));
+    private static VertexFormat buildFormat(VertexFormat.Builder instance, Operation<VertexFormat> original) {
+        return original.call(instance.addAttribute("a_Normal", GpuFormat.RGBA8_SNORM));
     }
 }

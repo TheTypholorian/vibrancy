@@ -1,6 +1,6 @@
 package net.typho.vibrancy.ext;
 
-import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch;
+import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch;
 import net.typho.vibrancy.storage.BlockLightStorage;
 
 public interface RenderRegionExt {

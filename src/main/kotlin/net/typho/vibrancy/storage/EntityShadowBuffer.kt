@@ -1,23 +1,24 @@
 package net.typho.vibrancy.storage
 
+import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.buffers.GpuBuffer
-import com.mojang.blaze3d.opengl.GlConst
-import com.mojang.blaze3d.opengl.GlStateManager
+import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.*
-import net.caffeinemc.mods.sodium.api.memory.MemoryIntrinsics
+import com.mojang.blaze3d.vertex.DefaultVertexFormat
+import com.mojang.blaze3d.vertex.PoseStack
+import com.mojang.blaze3d.vertex.VertexConsumer
+import com.mojang.blaze3d.vertex.VertexFormat
 import net.caffeinemc.mods.sodium.api.util.ColorABGR
 import net.caffeinemc.mods.sodium.api.util.ColorARGB
 import net.caffeinemc.mods.sodium.api.util.NormI8
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter
 import net.caffeinemc.mods.sodium.api.vertex.serializer.VertexSerializerRegistry
-import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch
+import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
-import net.caffeinemc.mods.sodium.mixin.core.GlBufferAccessor
 import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.OutlineBufferSource
+import net.minecraft.client.renderer.RenderBuffers
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.SubmitNodeStorage
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher
@@ -26,25 +27,18 @@ import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.Identifier
 import net.minecraft.world.entity.Entity
+import net.typho.vibrancy.UnsafeUtil
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.RenderSetupAccessor
 import net.typho.vibrancy.mixin.collection.RenderTypeAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import org.lwjgl.opengl.GL15.GL_ARRAY_BUFFER
-import org.lwjgl.opengl.GL15.GL_ELEMENT_ARRAY_BUFFER
-import org.lwjgl.opengl.GL20.glEnableVertexAttribArray
-import org.lwjgl.opengl.GL20.glVertexAttribPointer
-import org.lwjgl.opengl.GL30.glGenVertexArrays
-import org.lwjgl.opengl.GL30.glVertexAttribIPointer
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import kotlin.math.sqrt
 
-object EntityShadowBuffer : MultiBufferSourceButBetter() {
+object EntityShadowBuffer {
     const val POSITION_BIT = 1 shl 0
     const val POSITION_OFFSET = 0
     const val POSITION_SIZE = 3 * Float.SIZE_BYTES
@@ -65,66 +59,59 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     const val STRIDE = NORMAL_OFFSET + NORMAL_SIZE
 
     // capacity (in quads) of the vertex and index buffers
-    var quadCapacity = 0
-        private set
+    private var quadCapacity = 0
     // index (in bytes) that the current vertex is being written to the vertex buffer
-    var index = 0
-        private set
+    private var index = 0
     // incremented each time a vertex consumer is created to ensure that old consumers aren't re-used
-    var drawId = 0
-        private set
+    private var drawId = 0
 
-    @JvmField
-    val vertexArray = glGenVertexArrays()
-    lateinit var indexBuffer: GpuBuffer
-        private set
-    lateinit var vertexBufferMap: GpuBuffer.MappedView
-        private set
+    private val storage = SubmitNodeStorage()
+    private val featureRenderDispatcher = FeatureRenderDispatcher(
+        UnsafeUtil.create<RenderBuffers>(
+            // TODO
+        ),
+        Minecraft.getInstance().modelManager,
+        Minecraft.getInstance().atlasManager,
+        Minecraft.getInstance().font,
+        Minecraft.getInstance().gameRenderer.gameRenderState()
+    )
+    private var currentDraw: MutableMap<Identifier, MutableList<DrawRange>>? = null
+
+    private val entities = mutableMapOf<Entity, Instance?>()
+    private val blockEntities = mutableMapOf<BlockPos, Instance?>()
+
+    private lateinit var vertexBufferMap: GpuBufferSlice.MappedView
     var vertexBuffer: GpuBuffer = resize(512)
         private set
-    @JvmField
-    val storage = SubmitNodeStorage()
-    @JvmField
-    val featureRenderDispatcher = FeatureRenderDispatcher(
-        storage,
-        Minecraft.getInstance().modelManager,
-        this,
-        Minecraft.getInstance().atlasManager,
-        Outline,
-        this,
-        Minecraft.getInstance().font,
-        Minecraft.getInstance().gameRenderer.gameRenderState
-    )
-    var currentDraw: MutableMap<Identifier, MutableList<DrawRange>>? = null
-        private set
-
-    private val entities = mutableMapOf<Entity, RenderInfo?>()
-    private val blockEntities = mutableMapOf<BlockPos, RenderInfo?>()
 
     private fun ensureCapacity(bytes: Int) {
         if (bytes >= vertexBuffer.size()) {
             val quads = bytes / STRIDE / 4
             val newSize = (quadCapacity * 2).coerceAtLeast(quads)
-            println("Resizing vibrancy entity shadow buffer to $newSize quads")
-            indexBuffer.close()
+            println("Resizing vibrancy entity buffer to $newSize quads")
             vertexBufferMap.close()
             val old = vertexBuffer
             resize(newSize)
-            RenderSystem.getDevice().createCommandEncoder().copyToBuffer(old.slice(), vertexBuffer.slice(0L, old.size()))
+
+            if (index > 0) {
+                RenderSystem.getDevice().createCommandEncoder().copyToBuffer(old.slice(0L, index.toLong()), vertexBuffer.slice(0L, index.toLong()))
+            }
+
             old.close()
         }
     }
 
-    object Outline : OutlineBufferSource() {
-        override fun getBuffer(renderType: RenderType): VertexConsumer {
-            return this@EntityShadowBuffer.getBuffer(renderType)
-        }
+    private fun resize(quadCapacity: Int): GpuBuffer {
+        this.quadCapacity = quadCapacity
 
-        override fun setColor(color: Int) {
-        }
+        vertexBuffer = RenderSystem.getDevice().createBuffer(
+            { "Vibrancy entity buffer" },
+            GpuBuffer.USAGE_MAP_WRITE or GpuBuffer.USAGE_COPY_DST or GpuBuffer.USAGE_COPY_SRC or GpuBuffer.USAGE_VERTEX,
+            quadCapacity.toLong() * 4 * STRIDE
+        )
+        vertexBufferMap = vertexBuffer.map(false, true)
 
-        override fun endOutlineBatch() {
-        }
+        return vertexBuffer
     }
 
     data class DrawRange(
@@ -140,11 +127,9 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
         var vertexCount: Int = 0
     ) : VertexConsumer, VertexBufferWriter {
         // if there are vertex attributes that need flushing
-        var isWritingVertex = false
-            private set
+        private var isWritingVertex = false
         // vertex count inside the current quad (0-3)
-        var vertexCounter = 0
-            private set
+        private var vertexCounter = 0
 
         fun checkIfOverlapped() {
             if (EntityShadowBuffer.drawId != drawId) {
@@ -158,7 +143,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
             }
         }
 
-        override fun push(
+        override fun `sodium$push`(
             stack: MemoryStack,
             ptr: Long,
             count: Int,
@@ -310,12 +295,18 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
         override fun setOverlay(packedOverlayCoords: Int) = this
     }
 
-    data class RenderInfo(
+    data class Instance(
         // keys are texture IDs
         @JvmField
-        val batches: Map<Identifier, MultiDrawBatch>,
+        val ranges: Map<Identifier, List<DrawRange>>,
         @JvmField
         val isVisible: Boolean
+    )
+
+    data class Baked(
+        // keys are texture IDs
+        @JvmField
+        val batches: Map<Identifier, MultiDrawBatch>
     ) : AutoCloseable {
         override fun close() {
             batches.values.forEach { it.delete() }
@@ -323,7 +314,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     }
 
     @JvmStatic
-    fun render(isVisible: Boolean, renderer: (PoseStack, SubmitNodeCollector) -> Unit): RenderInfo {
+    fun render(isVisible: Boolean, renderer: (PoseStack, SubmitNodeCollector) -> Unit): Instance? {
         if (currentDraw != null) {
             throw IllegalStateException("Must end the current draw before starting a new one")
         }
@@ -334,6 +325,8 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
         renderer(poseStack, storage)
 
         // clear things that shouldn't have shadows
+        // TODO
+        /*
         storage.submitsPerOrder.forEach { (order, collection) ->
             collection.flameSubmits.clear()
             collection.leashSubmits.clear()
@@ -342,53 +335,35 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
             collection.nameTagSubmits.clear()
             collection.textSubmits.clear()
         }
+         */
 
-        featureRenderDispatcher.renderAllFeatures()
+        //featureRenderDispatcher.renderAllFeatures(storage)
 
         currentDraw = null
 
         draw.values.forEach { it.forEach { it.finishVertex() } }
 
-        return RenderInfo(
-            draw.mapValues { (texture, ranges) -> ranges.filter { it.vertexCount > 0 } }
-                .filterValues { it.isNotEmpty() }
-                .mapValues { (texture, ranges) ->
-                    val batch = MultiDrawBatch(ranges.size)
-                    var pElementCount = batch.pElementCount
-                    var pBaseVertex = batch.pBaseVertex
-                    var maxElementCount = 0
+        val batches = draw.mapValues { (texture, ranges) -> ranges.filter { it.vertexCount > 0 } }
+            .filterValues { it.isNotEmpty() }
 
-                    ranges.forEach { range ->
-                        val elementCount = range.vertexCount / 4 * 6
-                        maxElementCount = maxElementCount.coerceAtLeast(elementCount)
-                        MemoryIntrinsics.putInt(pElementCount, elementCount)
-                        MemoryIntrinsics.putInt(pBaseVertex, range.vertexOffset)
+        if (batches.isEmpty()) {
+            return null
+        }
 
-                        pElementCount += 4
-                        pBaseVertex += 4
-                    }
-
-                    batch.size = ranges.size
-                    batch.isFilled = true
-                    batch.maxElementCount = maxElementCount.toLong()
-
-                    batch
-                },
-            isVisible
-        )
+        return Instance(batches, isVisible)
     }
 
     @JvmStatic
-    fun getOrRender(entity: Entity): RenderInfo? {
+    fun getOrRender(entity: Entity): Instance? {
         return entities.computeIfAbsent(entity) { entity ->
             val renderState = Minecraft.getInstance()
                 .gameRenderer
-                .gameRenderState
+                .gameRenderState()
                 .levelRenderState
                 .entityRenderStates
                 .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
                 ?: return@computeIfAbsent null
-            val camera = Minecraft.getInstance().gameRenderer.mainCamera
+            val camera = Minecraft.getInstance().gameRenderer.mainCamera()
 
             render(Minecraft.getInstance().entityRenderDispatcher.shouldRender(
                 entity,
@@ -397,11 +372,11 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
                 camera.position().y,
                 camera.position().z
             )) { pose, collector ->
-                val camera = Minecraft.getInstance().gameRenderer.mainCamera.position()
+                val camera = Minecraft.getInstance().gameRenderer.mainCamera().position()
 
                 Minecraft.getInstance().entityRenderDispatcher.submit(
                     renderState,
-                    Minecraft.getInstance().gameRenderer.gameRenderState.levelRenderState.cameraRenderState,
+                    Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState,
                     renderState.x - camera.x,
                     renderState.y - camera.y,
                     renderState.z - camera.z,
@@ -413,11 +388,11 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     }
 
     @JvmStatic
-    fun getOrRender(blockEntityPos: BlockPos, viewport: Viewport): RenderInfo? {
+    fun getOrRender(blockEntityPos: BlockPos, viewport: Viewport): Instance? {
         return blockEntities.computeIfAbsent(blockEntityPos.immutable()) { pos ->
             val renderState = Minecraft.getInstance()
                 .gameRenderer
-                .gameRenderState
+                .gameRenderState()
                 .levelRenderState
                 .blockEntityRenderStates
                 .firstOrNull { it.blockPos == pos }
@@ -430,7 +405,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
             render(
                 sections[LocalSectionIndex.pack(section.x, section.y, section.z)].isVisible(viewport)
             ) { pose, collector ->
-                val camera = Minecraft.getInstance().gameRenderer.mainCamera.position()
+                val camera = Minecraft.getInstance().gameRenderer.mainCamera().position()
 
                 pose.pushPose()
                 pose.translate(
@@ -443,7 +418,7 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
                     renderState,
                     pose,
                     collector,
-                    Minecraft.getInstance().gameRenderer.gameRenderState.levelRenderState.cameraRenderState
+                    Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState
                 )
 
                 pose.popPose()
@@ -452,18 +427,28 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
     }
 
     @JvmStatic
-    fun List<RenderInfo>.condense(): Map<Identifier, List<MultiDrawBatch>> {
-        val map = mutableMapOf<Identifier, MutableList<MultiDrawBatch>>()
-        forEach { it.batches.forEach { (texture, batch) -> map.computeIfAbsent(texture) { mutableListOf() }.add(batch) } }
-        return map
+    fun List<Instance>.bake(): Baked {
+        val batches = mutableMapOf<Identifier, MutableList<DrawRange>>()
+        forEach { it.ranges.forEach { (texture, ranges) -> batches.computeIfAbsent(texture) { mutableListOf() }.addAll(ranges) } }
+        return Baked(
+            batches.mapValues { (texture, ranges) ->
+                val batch = MultiDrawBatch.newBatch(ranges.sumOf { it.vertexCount })
+
+                ranges.forEachIndexed { index, range ->
+                    batch.put(index, range.vertexCount / 4 * 6, range.vertexOffset, 0)
+                }
+
+                batch
+            }
+        )
     }
 
-    override fun getBuffer(renderType: RenderType): VertexConsumer {
-        if (renderType.mode() != VertexFormat.Mode.QUADS) {
+    fun getBuffer(renderType: RenderType): VertexConsumer {
+        if (renderType.primitiveTopology() != PrimitiveTopology.QUADS) {
             return NoOpVertexConsumer
         }
 
-        if (!renderType.format().contains(VertexFormatElement.POSITION) || !renderType.format().contains(VertexFormatElement.UV0)) {
+        if (!renderType.format().contains("UV0")) {
             return NoOpVertexConsumer
         }
 
@@ -476,74 +461,14 @@ object EntityShadowBuffer : MultiBufferSourceButBetter() {
 
         return DrawRange(
             drawId = drawId,
-            fillInColor = !renderType.format().contains(VertexFormatElement.COLOR),
-            calculateNormals = !renderType.format().contains(VertexFormatElement.NORMAL)
+            fillInColor = !renderType.format().contains("Color"),
+            calculateNormals = !renderType.format().contains("Normal")
         ).also { currentDraw!!.computeIfAbsent(texture) { mutableListOf() }.add(it) }
-    }
-
-    override fun endLastBatch() {
-    }
-
-    override fun endBatch() {
-    }
-
-    override fun endBatch(type: RenderType) {
-    }
-
-    @JvmStatic
-    private fun resize(quadCapacity: Int): GpuBuffer {
-        this.quadCapacity = quadCapacity
-
-        vertexBuffer = RenderSystem.getDevice().createBuffer(
-            { "Entity shadow buffer" },
-            GpuBuffer.USAGE_MAP_WRITE or GpuBuffer.USAGE_COPY_DST or GpuBuffer.USAGE_COPY_SRC or GpuBuffer.USAGE_VERTEX,
-            quadCapacity.toLong() * 4 * STRIDE
-        )
-        indexBuffer = RenderSystem.getDevice().createBuffer(
-            { "Entity shadow index buffer" },
-            GpuBuffer.USAGE_INDEX,
-            ByteBuffer.allocateDirect(quadCapacity * 6 * Int.SIZE_BYTES)
-                .order(ByteOrder.nativeOrder())
-                .apply {
-                    var i = 0
-
-                    repeat(quadCapacity) {
-                        putInt(i)
-                        putInt(i + 1)
-                        putInt(i + 2)
-                        putInt(i + 2)
-                        putInt(i + 3)
-                        putInt(i)
-                        i += 4
-                    }
-                }
-                .flip()
-        )
-        vertexBufferMap = RenderSystem.getDevice().createCommandEncoder().mapBuffer(vertexBuffer, false, true)
-
-        GlStateManager._glBindVertexArray(vertexArray)
-        GlStateManager._glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, (indexBuffer as GlBufferAccessor).`sodium$getHandle`())
-        GlStateManager._glBindBuffer(GL_ARRAY_BUFFER, (vertexBuffer as GlBufferAccessor).`sodium$getHandle`())
-
-        DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL.elements.forEachIndexed { i, element ->
-            if (!element.normalized && element.type != VertexFormatElement.Type.FLOAT) {
-                glVertexAttribIPointer(i, element.count, GlConst.toGl(element.type), STRIDE, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL.getOffset(element).toLong())
-            } else {
-                glVertexAttribPointer(i, element.count, GlConst.toGl(element.type), element.normalized, STRIDE, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL.getOffset(element).toLong())
-            }
-
-            glEnableVertexAttribArray(i)
-        }
-
-        GlStateManager._glBindVertexArray(0)
-        return vertexBuffer
     }
 
     @JvmStatic
     fun clear() {
-        entities.forEach { (entity, info) -> info?.close() }
         entities.clear()
-        blockEntities.forEach { (pos, info) -> info?.close() }
         blockEntities.clear()
         index = 0
     }

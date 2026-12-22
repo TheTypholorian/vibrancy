@@ -1,21 +1,20 @@
 package net.typho.vibrancy
 
-import com.mojang.blaze3d.pipeline.BlendFunction
-import com.mojang.blaze3d.pipeline.ColorTargetState
-import com.mojang.blaze3d.pipeline.DepthStencilState
-import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.platform.*
+import com.mojang.blaze3d.GpuFormat
+import com.mojang.blaze3d.PrimitiveTopology
+import com.mojang.blaze3d.pipeline.*
+import com.mojang.blaze3d.platform.BlendFactor
+import com.mojang.blaze3d.platform.CompareOp
+import com.mojang.blaze3d.platform.InputConstants
+import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.textures.TextureFormat
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.VertexFormat
-import net.caffeinemc.mods.sodium.client.gl.attribute.GlVertexAttributeFormat
+import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
-import net.caffeinemc.mods.sodium.client.render.vertex.VertexFormatAttribute
+import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.impl.CompactChunkVertex
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
@@ -64,17 +63,7 @@ object Vibrancy : ClientModInitializer {
     @JvmField
     val materialAtlasId = id("blocks/material")
 
-    // used to bind sodium vertex attributes rather than vanilla attributes (in mixin.init.GlProgramMixin)
-    @JvmField
-    val chunkVertexShaders = setOf(
-        id("raytraced_light/shadow_map"),
-        id("raytraced_light/render"),
-        id("subtle_light/render"),
-        id("sky_light/shadow_map"),
-        id("sky_light/render")
-    )
-    @JvmField
-    val normalVertexAttribute = VertexFormatAttribute("NORMAL", GlVertexAttributeFormat.BYTE, 3, true, false)
+    val drawContext by lazy { DrawContext.create() }
 
     @JvmField
     val raytracedLightShadowMapPipeline = RenderPipelines.register(
@@ -83,11 +72,15 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("raytraced_light/shadow_map"))
             .withFragmentShader(id("raytraced_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState.DEFAULT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
+                .build())
+            .withCull(false) // TODO
+            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
             .build()
     )
     @JvmField
@@ -97,10 +90,14 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("raytraced_light/shadow_map_dynamic"))
             .withFragmentShader(id("raytraced_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState.DEFAULT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
+                .build())
+            .withCull(false) // TODO
+            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
             .build()
     )
     @JvmField
@@ -110,17 +107,21 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("raytraced_light/render"))
             .withFragmentShader(id("raytraced_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_MaterialTex")
-            .withSampler("u_ShadowTex")
-            .withSampler("u_TranslucentColorTex")
-            .withSampler("u_TranslucentDepthTex")
-            .withSampler("u_DynamicShadowTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withSampler("u_MaterialTex")
+                .withSampler("u_ShadowTex")
+                .withSampler("u_TranslucentColorTex")
+                .withSampler("u_TranslucentDepthTex")
+                .withSampler("u_DynamicShadowTex")
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
+                .build())
             .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
+            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
     @JvmField
@@ -130,17 +131,21 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("raytraced_light/render_dynamic"))
             .withFragmentShader(id("raytraced_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_MaterialTex")
-            .withSampler("u_ShadowTex")
-            .withSampler("u_TranslucentColorTex")
-            .withSampler("u_TranslucentDepthTex")
-            .withSampler("u_DynamicShadowTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withSampler("u_MaterialTex")
+                .withSampler("u_ShadowTex")
+                .withSampler("u_TranslucentColorTex")
+                .withSampler("u_TranslucentDepthTex")
+                .withSampler("u_DynamicShadowTex")
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
+                .build())
             .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
+            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
 
@@ -151,13 +156,16 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("subtle_light/render"))
             .withFragmentShader(id("subtle_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_LightTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withSampler("u_LightTex")
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .build())
             .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -4f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
+            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
 
@@ -168,11 +176,15 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("sky_light/shadow_map"))
             .withFragmentShader(id("sky_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .build())
             .withCull(false) // incomplete chunks at edge of render distance
-            .withDepthStencilState(DepthStencilState.DEFAULT)
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
+            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
     @JvmField
@@ -182,15 +194,18 @@ object Vibrancy : ClientModInitializer {
             .withVertexShader(id("sky_light/render"))
             .withFragmentShader(id("sky_light/render"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withSampler("u_BlockTex")
-            .withSampler("u_ShadowTex")
-            .withSampler("u_TranslucentColorTex")
-            .withSampler("u_TranslucentDepthTex")
-            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withSampler("u_BlockTex")
+                .withSampler("u_ShadowTex")
+                .withSampler("u_TranslucentColorTex")
+                .withSampler("u_TranslucentDepthTex")
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .build())
             .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false, -1f, -1f))
-            .withVertexFormat(DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL, VertexFormat.Mode.QUADS)
-            .withColorTargetState(ColorTargetState(BlendFunction(SourceFactor.ONE, DestFactor.ONE)))
+            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, -1f, -1f))
+            .withPrimitiveTopology(PrimitiveTopology.QUADS)
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
     @JvmField
@@ -208,10 +223,10 @@ object Vibrancy : ClientModInitializer {
             .createRenderSetup()
     )
     val emptyTexture by lazy {
-        RenderSystem.getDevice().createTexture(
+        RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(
             "Empty texture",
             GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
-            TextureFormat.RGBA8,
+            GpuFormat.RGBA8_UNORM,
             1,
             1,
             1,
@@ -220,7 +235,7 @@ object Vibrancy : ClientModInitializer {
             NativeImage(1, 1, true).use {
                 RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
             }
-        }
+        })
     }
     @JvmField
     val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
@@ -342,29 +357,28 @@ object Vibrancy : ClientModInitializer {
         }
         LevelRenderEvents.END_EXTRACTION.register {
             EntityShadowBuffer.clear()
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
             allBlockLightStorages().forEach { it.collectDynamic(viewport) }
         }
         LevelRenderEvents.END_MAIN.register {
             VibrancyDebugInfo.selectedLight = null
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
+            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().mainRenderTarget
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera.cullFrustum as ViewportProvider).`sodium$createViewport`()
+            val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
 
-            allBlockLightStorages().forEach { it.render(camera, target, viewport) }
+            allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext) }
             //SkyLight.render(camera, target)
         }
         // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
         LevelRenderEvents.BEFORE_GIZMOS.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera.position()
+            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().mainRenderTarget
-            allBlockLightStorages().forEach { it.renderDynamic(camera, target) }
+            val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+            //allBlockLightStorages().forEach { it.renderDynamic(camera, target, drawContext) }
         }
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
     }
-
 }

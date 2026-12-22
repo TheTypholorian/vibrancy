@@ -2,6 +2,7 @@
 
 #moj_import <vibrancy:pixel_alignment.glsl>
 #moj_import <vibrancy:shadow_map.glsl>
+#moj_import <vibrancy:raytraced_light_info.glsl>
 
 in vec3 v_Position;
 in vec2 v_TexCoord;
@@ -12,8 +13,6 @@ uniform sampler2D u_BlockTex;
 uniform sampler2D u_MaterialTex;
 
 uniform vec3 u_CameraPos;
-uniform vec3 u_LightColor;
-uniform float u_LightRadius;
 
 uniform sampler2D u_ShadowTex;
 uniform sampler2D u_DynamicShadowTex;

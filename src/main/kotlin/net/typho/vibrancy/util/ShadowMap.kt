@@ -1,8 +1,10 @@
 package net.typho.vibrancy.util
 
+import com.mojang.blaze3d.GpuFormat
 import com.mojang.blaze3d.pipeline.TextureTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import net.typho.vibrancy.storage.RaytracedLight
+import org.joml.Vector4f
 
 class ShadowMap(
     @JvmField
@@ -13,14 +15,14 @@ class ShadowMap(
     val name: String
 ) : AutoCloseable {
     @JvmField
-    val solid = TextureTarget("$name (solid)", width, height, true)
+    val solid = TextureTarget("$name (solid)", width, height, true, GpuFormat.RGBA8_UNORM)
     var translucent: TextureTarget? = null
         set(value) {
             field?.destroyBuffers()
             field = value
         }
 
-    fun translucentOrNew() = translucent ?: TextureTarget("$name (translucent)", width, height, true).also {
+    fun translucentOrNew() = translucent ?: TextureTarget("$name (translucent)", width, height, true, GpuFormat.RGBA8_UNORM).also {
         translucentCount++
         translucent = it
     }
@@ -32,12 +34,12 @@ class ShadowMap(
             private set
 
         @JvmField
-        val emptyBlockMap = TextureTarget("Empty block shadow map", RaytracedLight.TEXTURE_SIZE * 6, RaytracedLight.TEXTURE_SIZE, true)
+        val emptyBlockMap = TextureTarget("Empty block shadow map", RaytracedLight.TEXTURE_SIZE * 6, RaytracedLight.TEXTURE_SIZE, true, GpuFormat.RGBA8_UNORM)
 
         init {
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
                 emptyBlockMap.colorTexture!!,
-                0xFFFFFF00.toInt(), // set to (1, 1, 1, 0) for translucent textures, since the equation is mix(light.rgb * shadow.rgb, light.rgb, shadow.a)
+                Vector4f(1f, 1f, 1f, 0f), // set to (1, 1, 1, 0) for translucent textures, since the equation is mix(light.rgb * shadow.rgb, light.rgb, shadow.a)
                 emptyBlockMap.depthTexture!!,
                 1.0
             )

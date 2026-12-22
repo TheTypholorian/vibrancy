@@ -28,6 +28,6 @@ public class BlockRendererMixin {
             @Local(name = "srcIndex") int srcIndex,
             @Local(name = "out") ChunkVertexEncoder.Vertex out
     ) {
-        ((ChunkVertexExt) out).vibrancy$setNormal(quad.getVertexNormal(srcIndex));
+        ((ChunkVertexExt) out).vibrancy$setNormal(quad.sodium$getVertexNormal(srcIndex));
     }
 }

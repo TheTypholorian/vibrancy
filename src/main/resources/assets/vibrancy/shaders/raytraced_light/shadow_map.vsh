@@ -4,13 +4,12 @@
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
 #moj_import <sodium:chunk_material.glsl>
+#moj_import <vibrancy:raytraced_light_info.glsl>
 
 in vec3 a_Normal;
 
 uniform ivec3 u_RegionOffset;
 uniform uint u_Face;
-uniform float u_LightRadius;
-uniform vec3 u_LightOffset;
 
 flat out float v_AlphaCutoff;
 out vec3 v_RelativePos;

@@ -1,12 +1,10 @@
 package net.typho.vibrancy
 
 import com.mojang.blaze3d.opengl.GlRenderPass
-import com.mojang.blaze3d.opengl.GlStateManager
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import net.caffeinemc.mods.sodium.client.gl.tessellation.GlIndexType
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -17,18 +15,15 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.util.ARGB
 import net.minecraft.world.level.Level
-import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
 import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.GlVertexArrayTessellationAccessor
 import net.typho.vibrancy.mixin.render.RenderPassAccessor
 import net.typho.vibrancy.util.ShadowMap
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
 import org.lwjgl.opengl.GL20.*
-import org.lwjgl.opengl.GL32.nglMultiDrawElementsBaseVertex
 import java.util.*
 import kotlin.math.PI
 import kotlin.math.sin
@@ -60,7 +55,7 @@ object SkyLight {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Update sky light $name shadow map" },
             target.colorTextureView!!,
-            OptionalInt.of(0),
+            Optional.of(Vector4f(0f)),
             target.depthTextureView!!,
             OptionalDouble.of(1.0)
         ).use { pass ->
@@ -103,7 +98,8 @@ object SkyLight {
 
             for (region in sectionManager.regions.loadedRegions) {
                 val resources = region.resources ?: continue
-                val tessellation = (if (indexedTessellation) resources.indexedTessellation else resources.tessellation) ?: continue
+
+                /*val tessellation = (if (indexedTessellation) resources.indexedTessellation else resources.tessellation) ?: continue
                 tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
                 GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
 
@@ -127,6 +123,9 @@ object SkyLight {
                     )
                     Vibrancy.drawCallsThisFrame++
                 }
+                */
+
+                // TODO
             }
         }
     }
@@ -155,14 +154,17 @@ object SkyLight {
 
             var intensity = state.getIntensity(tickDelta)
 
+            // TODO
+            /*
             if (Minecraft.getInstance().gui.bossOverlay.shouldCreateWorldFog()) {
                 intensity /= 3
             }
+             */
 
-            val lightmapState = Minecraft.getInstance().gameRenderer.gameRenderState.lightmapRenderState
+            val lightmapState = Minecraft.getInstance().gameRenderer.gameRenderState().lightmapRenderState
             lightColor = Vector4f(lightmapState.skyLightColor, 1.5f * intensity) // TODO
         } else {
-            val skyRenderState = Minecraft.getInstance().gameRenderer.gameRenderState.levelRenderState.skyRenderState
+            val skyRenderState = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.skyRenderState
 
             val sunAngle = Math.toRadians(90.0).toFloat() + skyRenderState.sunAngle
 
@@ -205,7 +207,7 @@ object SkyLight {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Render sky light" },
             target.colorTextureView!!,
-            OptionalInt.empty(),
+            Optional.empty(),
             target.depthTextureView!!,
             OptionalDouble.empty()
         ).use { pass ->
@@ -273,6 +275,8 @@ object SkyLight {
 
             for (region in sectionManager.regions.loadedRegions) {
                 val resources = region.resources ?: continue
+                // TODO
+                /*
                 val tessellation = resources.tessellation ?: continue // TODO
                 tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
                 GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
@@ -303,6 +307,7 @@ object SkyLight {
                     )
                     Vibrancy.drawCallsThisFrame++
                 }
+                 */
             }
         }
 

@@ -1,7 +1,7 @@
 package net.typho.vibrancy.mixin.storage;
 
-import net.caffeinemc.mods.sodium.client.gl.arena.ArenaAggregator;
-import net.caffeinemc.mods.sodium.client.gl.device.MultiDrawBatch;
+import net.caffeinemc.mods.sodium.client.gpu.arena.ArenaAggregator;
+import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch;
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing;
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
@@ -48,8 +48,8 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     )
     private void init(int x, int y, int z, ArenaAggregator arenaAggregator, CallbackInfo ci) {
         vibrancy$blockLightStorage = new BlockLightStorage((RenderRegion) (Object) this);
-        vibrancy$skyLightShadowBatch = new MultiDrawBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
-        vibrancy$skyLightBatch = new MultiDrawBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
+        vibrancy$skyLightShadowBatch = MultiDrawBatch.newBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
+        vibrancy$skyLightBatch = MultiDrawBatch.newBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
     }
 
     @Override
@@ -78,7 +78,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     }
 
     @Inject(
-            method = "delete(Lnet/caffeinemc/mods/sodium/client/gl/device/CommandList;)V",
+            method = "delete",
             at = @At("TAIL")
     )
     private void delete(CallbackInfo ci) {
@@ -154,7 +154,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
 
         vibrancy$skyLightBatch.isFilled = true;
 
-        BlockPos cameraPos = Minecraft.getInstance().gameRenderer.getMainCamera().blockPosition();
+        BlockPos cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().blockPosition();
 
         for (TerrainRenderPass pass : Vibrancy.solidPasses) {
             SectionRenderDataStorage storage = getStorage(pass);

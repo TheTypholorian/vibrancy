@@ -12,6 +12,6 @@ public class RenderPipelinesMixin {
             constant = @Constant(stringValue = "PER_FACE_LIGHTING")
     )
     private static String clinit(String constant) {
-        return "NO_CARDINAL_LIGHTING";
+        return "NO_CARDINAL_LIGHTING"; // TODO
     }
 }
