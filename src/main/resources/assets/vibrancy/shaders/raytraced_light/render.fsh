@@ -35,17 +35,18 @@ void main() {
     vec4 color = vec4(clamp(1 - fragToLightDistance / u_LightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(-v_Position))) * specularMultiplier * u_LightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
 
     uint face = directionToFace(alignedPosition);
-    vec2 coords = faceAndDirectionToShadowCoords(alignedPosition, face);
+    vec3 coords = faceAndDirectionToShadowCoords(alignedPosition, face);
+    vec2 ndcCoords = coords.xy / coords.z;
     float self = faceAndDirectionToDistance(alignedPosition, face);
 
-    coords = (coords + 1) * 0.5;
-    coords.x = (coords.x + float(face)) / 6.0;
+    ndcCoords = (ndcCoords + 1) * 0.5;
+    ndcCoords.x = (ndcCoords.x + float(face)) / 6.0;
 
     // branchless and discardless
-    color.a *= step(self, texture(u_ShadowTex, coords).r * u_LightRadius);
-    color.a *= step(self, texture(u_DynamicShadowTex, coords).r * u_LightRadius);
+    color.a *= step(self, texture(u_ShadowTex, ndcCoords).r * u_LightRadius);
+    color.a *= step(self, texture(u_DynamicShadowTex, ndcCoords).r * u_LightRadius);
 
-    vec4 tint = mix(texture(u_TranslucentColorTex, coords), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, coords).r * u_LightRadius));
+    vec4 tint = mix(texture(u_TranslucentColorTex, ndcCoords), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, ndcCoords).r * u_LightRadius));
     color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
 
     fragColor = vec4(color.rgb * color.a, 0);

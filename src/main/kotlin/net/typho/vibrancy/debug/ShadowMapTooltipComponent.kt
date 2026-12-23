@@ -37,8 +37,8 @@ open class ShadowMapTooltipComponent(
             y + getHeight(font),
             0f,
             1f,
-            1f, // flip
-            0f
+            0f,
+            1f
         )
     }
 }

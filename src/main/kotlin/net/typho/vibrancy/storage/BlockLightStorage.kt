@@ -193,7 +193,7 @@ class BlockLightStorage(
             if (light.updateDirty) {
                 light.updateShadowMap(context)
                 lightsUpdated++
-                //light.updateDirty = false
+                light.updateDirty = false
                 light.numUpdates++
             }
         }

@@ -32,13 +32,13 @@ float faceAndDirectionToDistance(vec3 dir, uint face) {
 }
 
 // Returns [-1, 1]
-vec2 faceAndDirectionToShadowCoords(vec3 dir, uint face) {
-    if (face == 0u) return vec2(-dir.z / dir.x, dir.y / dir.x);
-    if (face == 1u) return vec2(dir.z / -dir.x, dir.y / -dir.x);
-    if (face == 2u) return vec2(dir.x / dir.y, -dir.z / dir.y);
-    if (face == 3u) return vec2(dir.x / -dir.y, dir.z / -dir.y);
-    if (face == 4u) return vec2(dir.x / dir.z, dir.y / dir.z);
-    return vec2(-dir.x / -dir.z, dir.y / -dir.z);
+vec3 faceAndDirectionToShadowCoords(vec3 dir, uint face) {
+    if (face == 0u) return vec3(-dir.z, -dir.y, dir.x);
+    if (face == 1u) return vec3(dir.z, -dir.y, -dir.x);
+    if (face == 2u) return vec3(dir.x, dir.z, dir.y);
+    if (face == 3u) return vec3(-dir.x, dir.z, -dir.y);
+    if (face == 4u) return vec3(dir.x, -dir.y, dir.z);
+    return vec3(-dir.x, -dir.y, -dir.z);
 }
 
 // Takes [-1, 1], returns [-1, 1]

@@ -12,7 +12,6 @@ uniform ivec3 u_RegionOffset;
 uniform uint u_Face;
 
 flat out float v_AlphaCutoff;
-out vec3 v_RelativePos;
 out vec2 v_TexCoord;
 out vec4 v_Color;
 
@@ -29,12 +28,11 @@ void main() {
     _vert_init();
 
     vec3 dir = _vert_position + _get_draw_translation(_draw_id) + u_RegionOffset - u_LightOffset;
-    vec2 coords = faceAndDirectionToShadowCoords(dir, u_Face);
+    vec3 coords = faceAndDirectionToShadowCoords(dir, u_Face);
     float distance = faceAndDirectionToDistance(dir, u_Face) / u_LightRadius;
 
-    gl_Position = vec4(faceRelativeToAbsolute(coords, u_Face), distance * 2 - 1, 1);
+    gl_Position = vec4(coords.xy, distance * coords.z, coords.z);
     v_AlphaCutoff = _material_alpha_cutoff(_material_params);
-    v_RelativePos = dir;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
 }

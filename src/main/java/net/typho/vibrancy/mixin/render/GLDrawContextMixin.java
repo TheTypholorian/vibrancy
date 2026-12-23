@@ -47,6 +47,16 @@ public class GLDrawContextMixin implements DrawContextExt {
     }
 
     @Override
+    public void vibrancy$updateFace(int face) {
+        glUniform1ui(vibrancy$faceUniform, face);
+    }
+
+    @Override
+    public void vibrancy$updateCameraAfterFace(float x, float y, float z) {
+        glUniform3f(vibrancy$cameraPosUniform, x, y, z);
+    }
+
+    @Override
     public void vibrancy$updateWorldRegionAfterCamera(float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ) {
         glUniform3f(vibrancy$worldOffsetUniform, worldX, worldY, worldZ);
         glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
@@ -58,17 +68,7 @@ public class GLDrawContextMixin implements DrawContextExt {
     }
 
     @Override
-    public void vibrancy$updateRegion(int regionX, int regionY, int regionZ) {
+    public void vibrancy$updateRegionAfterFace(int regionX, int regionY, int regionZ) {
         glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
-    }
-
-    @Override
-    public void vibrancy$updateFaceAfterCamera(int face) {
-        glUniform1ui(vibrancy$faceUniform, face);
-    }
-
-    @Override
-    public void vibrancy$updateFaceAfterRegion(int face) {
-        glUniform1ui(vibrancy$faceUniform, face);
     }
 }

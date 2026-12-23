@@ -47,6 +47,7 @@ import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.EntityShadowBuffer
 import net.typho.vibrancy.storage.RaytracedLight
+import java.awt.Rectangle
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -63,6 +64,9 @@ object Vibrancy : ClientModInitializer {
     @JvmField
     val materialAtlasId = id("blocks/material")
 
+    @JvmField
+    val currentViewport = ThreadLocal<Rectangle>()
+
     val drawContext by lazy { DrawContext.create() }
 
     @JvmField
@@ -77,7 +81,7 @@ object Vibrancy : ClientModInitializer {
                 .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
                 .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
                 .build())
-            .withCull(false) // TODO
+            .withCull(true)
             .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
@@ -94,7 +98,7 @@ object Vibrancy : ClientModInitializer {
                 .withSampler("u_BlockTex")
                 .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
                 .build())
-            .withCull(false) // TODO
+            .withCull(true)
             .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
