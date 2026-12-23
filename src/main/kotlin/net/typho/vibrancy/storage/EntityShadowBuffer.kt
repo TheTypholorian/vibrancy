@@ -343,7 +343,7 @@ object EntityShadowBuffer {
 
         draw.values.forEach { it.forEach { it.finishVertex() } }
 
-        val batches = draw.mapValues { (texture, ranges) -> ranges.filter { it.vertexCount > 0 } }
+        val batches = draw.mapValues { [texture, ranges] -> ranges.filter { it.vertexCount > 0 } }
             .filterValues { it.isNotEmpty() }
 
         if (batches.isEmpty()) {
@@ -429,9 +429,9 @@ object EntityShadowBuffer {
     @JvmStatic
     fun List<Instance>.bake(): Baked {
         val batches = mutableMapOf<Identifier, MutableList<DrawRange>>()
-        forEach { it.ranges.forEach { (texture, ranges) -> batches.computeIfAbsent(texture) { mutableListOf() }.addAll(ranges) } }
+        forEach { it.ranges.forEach { [texture, ranges] -> batches.computeIfAbsent(texture) { mutableListOf() }.addAll(ranges) } }
         return Baked(
-            batches.mapValues { (texture, ranges) ->
+            batches.mapValues { [texture, ranges] ->
                 val batch = MultiDrawBatch.newBatch(ranges.sumOf { it.vertexCount })
 
                 ranges.forEachIndexed { index, range ->

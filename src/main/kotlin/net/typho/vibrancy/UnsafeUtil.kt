@@ -37,7 +37,7 @@ object UnsafeUtil {
     fun <T> create(cls: Class<T>, fields: Map<String, Any?>): T {
         val instance = unsafe.allocateInstance(cls) as T
 
-        for ((name, value) in fields) {
+        for ([name, value] in fields) {
             val field = cls.getField(name)
             val offset = unsafe.objectFieldOffset(field)
 

@@ -53,10 +53,10 @@ class BlockLightStorage(
     }
 
     fun clearAllCachedBatches() {
-        raytracedLights.forEach { (pos, light) ->
+        raytracedLights.forEach { [pos, light] ->
             light.collectDirty = true
         }
-        subtleLights.forEach { (pos, section) ->
+        subtleLights.forEach { [pos, section] ->
             section.collectDirty = true
         }
     }
@@ -130,7 +130,7 @@ class BlockLightStorage(
                 }
             }
 
-            old.forEach { (pos, light) -> light.close() }
+            old.forEach { [pos, light] -> light.close() }
         }
 
         val rangeX = (section.originX - RaytracedLight.MAX_LIGHT_RADIUS)..(section.originX + 16 + RaytracedLight.MAX_LIGHT_RADIUS)

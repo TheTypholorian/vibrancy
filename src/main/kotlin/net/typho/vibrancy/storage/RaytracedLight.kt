@@ -141,7 +141,7 @@ open class RaytracedLight(
         count--
         shadowMap.close()
         dynamicShadowMap?.destroyBuffers()
-        batches.forEach { (region, group) -> group.close() }
+        batches.forEach { [region, group] -> group.close() }
         infoBuffer.close()
     }
 
@@ -168,7 +168,7 @@ open class RaytracedLight(
     }
 
     fun isCulled(viewport: Viewport): Boolean {
-        return !sections.any { (region, sections) -> sections.any { it.isVisible(viewport) } }
+        return !sections.any { [region, sections] -> sections.any { it.isVisible(viewport) } }
     }
 
     fun collect() {
@@ -190,7 +190,7 @@ open class RaytracedLight(
 
         this.sections = sections
 
-        sections.forEach { (region, sections) ->
+        sections.forEach { [region, sections] ->
             sections.forEach { section ->
                 section.region.getAnimatedSprites(section.sectionIndex)?.let { sprites ->
                     sprites.forEach { sprite ->
@@ -242,7 +242,7 @@ open class RaytracedLight(
         batches.forEach { it.value.close() }
         batches.clear()
 
-        sections.forEach { (region, sections) ->
+        sections.forEach { [region, sections] ->
             batches[region] = BatchGroup(
                 createBatch(region, sections, DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT),
                 createBatch(region, sections, DefaultTerrainRenderPasses.TRANSLUCENT)
@@ -330,7 +330,7 @@ open class RaytracedLight(
                     pass.setVertexBuffer(0, EntityShadowBuffer.vertexBuffer.slice())
                     pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
 
-                    for ((texture, batch) in dynamic.batches) {
+                    for ([texture, batch] in dynamic.batches) {
                         pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture).textureView, materialSampler)
 
                         batch.draw(context)
@@ -351,7 +351,7 @@ open class RaytracedLight(
                 updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.solid, "solid", context) { pass, face ->
                     context.`vibrancy$face`(12, face)
 
-                    for ((region, group) in batches) {
+                    for ([region, group] in batches) {
                         val batch = group.solid ?: continue
                         val resources = region.resources ?: continue
 
@@ -432,7 +432,7 @@ open class RaytracedLight(
         )
         pass.setUniform("u_LightInfo", infoBuffer)
 
-        for ((region, group) in batches) {
+        for ([region, group] in batches) {
             val batch = group.solid ?: continue // TODO render on translucent
             val resources = region.resources ?: continue
 
@@ -516,7 +516,7 @@ open class RaytracedLight(
         pass.setVertexBuffer(0, EntityShadowBuffer.vertexBuffer.slice())
         pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
 
-        for ((texture, batch) in dynamic.batches) {
+        for ([texture, batch] in dynamic.batches) {
             pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture).textureView, materialSampler)
             pass.bindTexture("u_MaterialTex", Vibrancy.getOverlayTexture(texture, "material", false)?.textureView ?: Vibrancy.emptyTexture, materialSampler)
 

@@ -54,11 +54,11 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
             }
         }
 
-        for ((file, stack) in resources) {
+        for ([file, stack] in resources) {
             loadFile(lister.fileToId(file), stack)
         }
 
-        files.forEach { (id, json) ->
+        files.forEach { [id, json] ->
             val typeId = json.remove("type")?.let { Identifier.parse(it.asString) } ?: BlockLightType.Raytraced.id
             (registry[typeId] ?: throw NullPointerException("Block light type $typeId does not exist (requested by $id)")).load(id, json)
         }
