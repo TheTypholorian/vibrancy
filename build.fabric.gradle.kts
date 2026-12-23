@@ -1,148 +1,24 @@
-
-import io.github.klahap.dotenv.DotEnvBuilder
-import sun.java2d.StateTrackable
-
 plugins {
+    // This plugin applies the correct loom variant based on the Minecraft version
+    id("dev.kikugie.loom-back-compat")
     kotlin("jvm")
-
-    id("dev.kikugie.fletching-table.fabric") version "0.1.0-alpha.22"
-
-    id("me.modmuss50.mod-publish-plugin") version "2.0.0-beta.1"
-    id("io.github.klahap.dotenv") version "1.1.3"
-
-    id("com.google.devtools.ksp") version "2.3.9"
-
-    id("dev.isxander.modstitch.base") version "0.8.5"
 }
 
-fletchingTable {
-    mixins.create("main") {
-        mixin("default", "${project.property("id")}.mixins.json")
-    }
+// DO NOT set group = ...!
+version = "${sc.properties["mod.version"]}+${sc.current.version}"
+base.archivesName = "${sc.properties["mod.id"]}-fabric"
+
+val requiredJava: JavaVersion = when {
+    sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
+    sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
+    sc.current.parsed >= "1.18" -> JavaVersion.VERSION_17
+    sc.current.parsed >= "1.17" -> JavaVersion.VERSION_16
+    else -> JavaVersion.VERSION_1_8
 }
 
-val accessWidener = rootProject.file("src/main/resources/vibrancy.classTweaker")
-
-modstitch {
-    modLoaderVersion = property("deps.loader_version") as String
-    minecraftVersion = property("deps.minecraft") as String
-
-    parchment {
-        findProperty("deps.parchment")?.let {
-            val (mc, mappings) = (it as String).split(':')
-            minecraftVersion = mc
-            mappingsVersion = mappings
-        }
-    }
-
-    metadata {
-        modId = project.property("id") as String
-        modName = project.property("displayName") as String
-        modVersion = project.property("version") as String
-        modGroup = project.property("group") as String
-
-        findProperty("authors")?.let { modAuthor = it as String }
-        findProperty("description")?.let { modDescription = it as String }
-        findProperty("license")?.let { modLicense = it as String }
-        findProperty("credits")?.let { modCredits = it as String }
-
-        replacementProperties.put("id", project.property("id") as String)
-        replacementProperties.put("version", project.version as String)
-        replacementProperties.put("name", project.property("displayName") as String)
-        replacementProperties.put("description", project.property("description") as String)
-        replacementProperties.put("authors", project.property("authors") as String)
-        replacementProperties.put("license", project.property("license") as String)
-        replacementProperties.put("group", project.group as String)
-        replacementProperties.put("minecraft_version_range", project.property("deps.minecraft_range") as String)
-        replacementProperties.put("fabric_api_version", project.property("deps.fabric_api") as String)
-        //replacementProperties.put("yacl_version", project.property("deps.yacl") as String)
-        replacementProperties.put("sodium_version", project.property("deps.sodium") as String)
-        replacementProperties.put("java_version", "21")
-    }
-
-    mixin {
-        configs.register(project.property("id") as String)
-        addMixinsToModManifest = true
-    }
-
-    finalJarTask.configure {
-        archiveVersion.set("${rootProject.version}+${project.property("deps.minecraft")}-fabric")
-    }
-
-    namedJarTask.configure {
-        archiveVersion.set("${rootProject.version}+${project.property("deps.minecraft")}-fabric")
-    }
-
-    classTweaker.set(accessWidener)
-
-    moddevgradle {
-        findProperty("deps.forge")?.let { forgeVersion = it as String }
-        findProperty("deps.neoform")?.let { neoFormVersion = it as String }
-        findProperty("deps.neoforge")?.let { neoForgeVersion = it as String }
-        findProperty("deps.mcp")?.let { mcpVersion = it as String }
-
-        defaultRuns()
-    }
-}
-
-loom {
-    runs {
-        named("client") {
-            programArgs("--renderDebugLabels", "--graphicsBackend", "vulkan", "--vulkanValidation")
-        }
-    }
-}
-
-val env = DotEnvBuilder.dotEnv {
-    addFileIfExists("$rootDir/.env")
-    addFileIfExists("$projectDir/.env")
-}
-
-tasks.compileJava.configure {
-    val javaCompat = when {
-        sc.current.parsed >= "26.1" -> "25"
-        sc.current.parsed >= "1.20.5" -> "21"
-        sc.current.parsed >= "1.18" -> "17"
-        sc.current.parsed >= "1.17" -> "16"
-        else -> "8"
-    }
-    sourceCompatibility = javaCompat
-    targetCompatibility = javaCompat
-}
-
-java {
-    val javaCompat = when {
-        sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
-        sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
-        sc.current.parsed >= "1.18" -> JavaVersion.VERSION_17
-        sc.current.parsed >= "1.17" -> JavaVersion.VERSION_16
-        else -> JavaVersion.VERSION_1_8
-    }
-    sourceCompatibility = javaCompat
-    targetCompatibility = javaCompat
-}
-
-kotlin {
-    jvmToolchain(
-        when {
-            sc.current.parsed >= "26.1" -> 25
-            sc.current.parsed >= "1.20.5" -> 21
-            sc.current.parsed >= "1.18" -> 17
-            sc.current.parsed >= "1.17" -> 16
-            else -> 8
-        }
-    )
-    compilerOptions {
-        freeCompilerArgs.add("-Xjvm-default=all")
-    }
-}
-
-tasks.processResources {
-    exclude("**/neoforge.mods.toml")
-}
-
-version = "${property("version")}+${property("deps.minecraft")}-fabric"
-base.archivesName = property("id") as String
+// This can be used for publishing on Modrinth and Curseforge
+val compatibleVersions: List<String> = sc.properties.rawOrNull("mod", "mc_releases")
+    ?.asList().orEmpty().map { it.toString() }
 
 repositories {
     mavenLocal()
@@ -152,70 +28,92 @@ repositories {
     maven("https://maven.fabricmc.net")
     maven("https://maven.parchmentmc.org")
     maven("https://maven.caffeinemc.net/releases")
-
-    ivy {
-        url = uri("https://github.com/TheTypholorian/big_shot_lib/releases/download")
-        patternLayout {
-            artifact("[revision]/[artifact]-[revision](-[classifier]).[ext]")
-        }
-        metadataSources {
-            artifact()
-        }
-    }
 }
 
 dependencies {
-    modstitchModImplementation("net.fabricmc.fabric-api:fabric-api:${property("deps.fabric_api")}")
-    modstitchModImplementation("maven.modrinth:fabric-language-kotlin:1.13.12+kotlin.2.4.0")
+    minecraft("com.mojang:minecraft:${sc.current.version}")
+    // Applies Mojang Mappings on obfuscated versions
+    loomx.applyMojangMappings()
 
-    //modstitchModCompileOnly("net.typho:big_shot_lib:${property("deps.big_shot")}")
-    modstitchModImplementation("net.caffeinemc:sodium-fabric:${property("deps.sodium")}")
-    //modstitchModImplementation("maven.modrinth:yacl:${property("deps.yacl")}")
-    //modstitchModImplementation("maven.modrinth:modmenu:${property("deps.modmenu")}")
+    // Use `mod{dependency type}` even on 26.1+ - loom-back-compat converts them
+    modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
 
-    /*
-    findProperty("deps.sable_companion")?.let {
-        modstitchJiJ(modstitchModApi("dev.ryanhcode.sable-companion:sable-companion-fabric-${property("deps.minecraft")}:[${it},)")!!)
-    }
-     */
+    modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
+    modImplementation("maven.modrinth:fabric-language-kotlin:${sc.properties["deps.flk"]}")
+    modImplementation("net.caffeinemc:sodium-fabric:${sc.properties["deps.sodium"]}")
 
-    modstitchModImplementation("maven.modrinth:spark:${property("deps.spark")}")
+    modRuntimeOnly("maven.modrinth:spark:${sc.properties["deps.spark"]}")
 }
 
-val additionalVersions: List<String> = (findProperty("publish.additionalVersions") as? String)
-    ?.split(",")
-    ?.map { it.trim() }
-    ?.filter { it.isNotEmpty() }
-    ?: emptyList()
+loom {
+    fabricModJsonPath = rootProject.file("src/main/resources/fabric.mod.json") // Useful for interface injection
+    accessWidenerPath = sc.process(
+        rootProject.file("src/main/resources/vibrancy.classTweaker"),
+        "build/processed.classTweaker"
+    )
 
-publishMods {
-    file = modstitch.finalJarTask.map { it.archiveFile.get() }
-    additionalFiles.from(tasks.kotlinSourcesJar)
-
-    type = STABLE
-    displayName = "${property("name")} ${property("version")} for ${property("deps.minecraft") as String} Fabric"
-    version = "${property("version")}+${property("deps.minecraft") as String}-fabric"
-    changelog = ""
-    //changelog = provider { rootProject.file("CHANGELOG.md").readText() }
-    modLoaders.add("fabric")
-
-    findProperty("publish.modrinth")?.let {
-        modrinth {
-            projectId = it as String
-            accessToken = env["MODRINTH_TOKEN"]
-            minecraftVersions.add(property("deps.minecraft") as String)
-            minecraftVersions.addAll(additionalVersions)
-            requires("fabric-api", "fabric-language-kotlin")
-        }
+    decompilerOptions.named("vineflower") {
+        options.put("mark-corresponding-synthetics", "1") // Adds names to lambdas - useful for mixins
     }
 
-    findProperty("publish.curseforge")?.let {
-        curseforge {
-            projectId = it as String
-            accessToken = env["CURSEFORGE_TOKEN"]
-            minecraftVersions.add(property("deps.minecraft") as String)
-            minecraftVersions.addAll(additionalVersions)
-            requires("fabric-api", "fabric-language-kotlin")
+    runConfigs.all {
+        preferGradleTask = true
+        generateRunConfig = true
+        runDirectory = rootProject.file("run") // Shares the run directory between versions
+        jvmArguments.add("-Dmixin.debug.export=true") // Exports transformed classes for debugging
+        programArguments.addAll("--renderDebugLabels")
+        //programArguments.addAll("--graphicsBackend", "vulkan", "--vulkanValidation")
+    }
+}
+
+java {
+    withSourcesJar()
+    targetCompatibility = requiredJava
+    sourceCompatibility = requiredJava
+
+    toolchain {
+        vendor = JvmVendorSpec.ADOPTIUM
+        languageVersion = JavaLanguageVersion.of(requiredJava.majorVersion)
+    }
+}
+
+tasks {
+    processResources {
+        fun MutableMap<String, String>.register(key: String, value: String) {
+            inputs.property(key, value)
+            set(key, value)
         }
+
+        val props = buildMap {
+            register("id", sc.properties["mod.id"])
+            register("name", sc.properties["mod.name"])
+            register("version", sc.properties["mod.version"])
+            register("minecraft", sc.properties["mod.mc_compat"])
+            register("loader", Regex("\\d+\\.\\d+").find(sc.properties["deps.fabric_loader"])!!.value)
+        }
+
+        filesMatching("fabric.mod.json") { expand(props) }
+
+        val mixinJava = "JAVA_${requiredJava.majorVersion}"
+        filesMatching("*.mixins.json") { expand("java" to mixinJava) }
+
+        exclude("META-INF/neoforge.mods.toml")
+    }
+
+    // Includes the license file in the built mod
+    withType<Jar> {
+        val name = sc.properties["mod.id"]
+        inputs.property("mod_id", name)
+        from("../../LICENSE") { rename { "$it-$name" } }
+    }
+
+    register<Copy>("buildAndCollect") {
+        group = "build"
+        description = "Builds mod jars and copies results to `build/libs/{mod version}/`"
+
+        inputs.property("version", sc.properties["mod.version"])
+        // loomx.mod(Sources)Jar returns the jar task for the applied loom variant
+        from(loomx.modJar.flatMap { it.archiveFile }, loomx.modSourcesJar.flatMap { it.archiveFile })
+        into(rootProject.layout.buildDirectory.file("libs/${sc.properties["mod.version"]}"))
     }
 }

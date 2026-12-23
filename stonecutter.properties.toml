@@ -1,0 +1,24 @@
+mod.id = "vibrancy"
+mod.name = "Vibrancy"
+mod.group = "net.typho"
+mod.version = "6.0.0-snapshot.1"
+
+deps.fabric_loader = "0.20.1"
+loomx.loom_version = "1.20-SNAPSHOT"
+
+["26.2"]
+mod.mc_releases = ["26.2"]
+
+[fabric."26.2"]
+mod.mc_compat = "~26.2"
+deps.fabric_api = "0.161.2+26.2"
+deps.flk = "1.14.4+kotlin.2.5.0"
+deps.sodium = "0.9.4+mc26.2"
+deps.spark = "1.10.199-fabric"
+
+[neoforge."26.2"]
+mod.mc_compat = "[26.2, 26.3)"
+deps.neo_loader = "26.2.0.93"
+deps.kff = "3.8.0"
+deps.sodium = "0.9.4+mc26.2"
+deps.spark = "1.10.199-neoforge"

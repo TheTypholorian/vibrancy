@@ -1,28 +1,31 @@
-plugins {
-    kotlin("jvm") version "2.4.0" apply false
-    id("dev.kikugie.stonecutter")
-    id("net.fabricmc.fabric-loom") version "1.20-SNAPSHOT" apply false
-    id("net.fabricmc.fabric-loom-remap") version "1.20-SNAPSHOT" apply false
-    id("net.neoforged.moddev") version "2.0.141" apply false
-    id("dev.kikugie.postprocess.jsonlang") version "2.1-beta.4" apply false
-}
+stonecutter active "26.2-fabric"
 
-stonecutter active "mc26_2_fabric"
-stonecutter handlers {
-    inherit("vsh", "glsl")
-}
+// See https://stonecutter.kikugie.dev/wiki/config/params
 stonecutter parameters {
-    constants.match(node.metadata.project.substringAfterLast('_'), "fabric", "neoforge")
-    constants.put("sable", findProperty("deps.sable_companion") != null)
-    filters.include("**/*.fsh", "**/*.vsh")
-}
+    val (version, loader) = current.project.split('-', limit = 2)
 
-stonecutter tasks {
-    order("publishModrinth")
-    //order("publishCurseforge")
-}
+    // Makes version- and loader-specific properties apply from `stoncutter.properties.toml`
+    properties {
+        tags(version, loader)
+    }
 
-for (version in stonecutter.versions.map { it.version }.distinct()) tasks.register("publish$version") {
-    group = "publishing"
-    dependsOn(stonecutter.tasks.named("publishMods") { metadata.version == version })
+    // Adds constants to Stonecutter comments (i.e. for `//? if fabric {...`)
+    constants {
+        match(loader, "fabric", "neoforge")
+    }
+
+    swaps["mod_version"] = "\"${properties["mod.version"]}\";"
+    swaps["minecraft"] = "\"${current.version}\";"
+    constants["release"] = properties["mod.id"] != "template"
+    targets["fapi"] = properties.getOrNull("deps.fabric_api") ?: "0"
+
+    replacements {
+        string(current.parsed >= "1.21.11") {
+            replace("ResourceLocation", "Identifier")
+        }
+
+        string(current.parsed >= "26.1") {
+            replace("classTweaker v2 named", "classTweaker v2 official")
+        }
+    }
 }

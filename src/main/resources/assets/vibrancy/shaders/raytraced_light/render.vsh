@@ -3,6 +3,7 @@
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
 #moj_import <vibrancy:raytraced_light_info.glsl>
+#moj_import <vibrancy:clipping.glsl>
 
 in vec3 a_Normal;
 

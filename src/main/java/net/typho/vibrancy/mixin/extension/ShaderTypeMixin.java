@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Shadow;
 
 @Mixin(ShaderType.class)
 public enum ShaderTypeMixin {
-    VIBRANCY_GEOMETRY("vibrancy:geometry", "gsh");
+    VIBRANCY_GEOMETRY("vibrancy:geometry", ".gsh");
 
     @Shadow
     ShaderTypeMixin(String name, String extension) {

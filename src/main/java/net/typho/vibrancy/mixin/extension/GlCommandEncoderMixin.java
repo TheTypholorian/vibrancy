@@ -1,6 +1,7 @@
 package net.typho.vibrancy.mixin.extension;
 
 import com.mojang.blaze3d.opengl.GlCommandEncoder;
+import net.typho.vibrancy.ThreadLocals;
 import net.typho.vibrancy.Vibrancy;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -17,7 +18,7 @@ public class GlCommandEncoderMixin {
             )
     )
     private void createRenderPass(Args args) {
-        var viewport = Vibrancy.currentViewport.get();
+        var viewport = ThreadLocals.currentViewport.get();
 
         //noinspection ConstantValue
         if (viewport != null) {

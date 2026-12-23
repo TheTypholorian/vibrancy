@@ -1,7 +1,7 @@
 package net.typho.vibrancy.util
 
 import com.mojang.blaze3d.GpuFormat
-import com.mojang.blaze3d.pipeline.TextureTarget
+import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 
 open class VibrancyTextureTarget(
@@ -13,8 +13,14 @@ open class VibrancyTextureTarget(
     @JvmField
     val depthFormat: GpuFormat,
     @JvmField
-    val usage: Int
-) : TextureTarget(label, width, height, useDepth, colorFormat) {
+    val usage: Int,
+    @JvmField
+    val layers: Int
+) : RenderTarget(label, useDepth, colorFormat) {
+    init {
+        resize(width, height)
+    }
+
     override fun createBuffers(width: Int, height: Int) {
         RenderSystem.assertOnRenderThread()
         val device = RenderSystem.getDevice()
@@ -25,11 +31,11 @@ open class VibrancyTextureTarget(
             this.height = height
 
             if (useDepth) {
-                depthTexture = device.createTexture({ "$label / Depth" }, usage, depthFormat, width, height, 1, 1)
+                depthTexture = device.createTexture({ "$label / Depth" }, usage, depthFormat, width, height, layers, 1)
                 depthTextureView = device.createTextureView(depthTexture!!)
             }
 
-            colorTexture = device.createTexture({ "$label / Color" }, usage, format, width, height, 1, 1)
+            colorTexture = device.createTexture({ "$label / Color" }, usage, format, width, height, layers, 1)
             colorTextureView = device.createTextureView(colorTexture!!)
         } else {
             throw IllegalArgumentException("Texture target ${width}x${height} size out of bounds (max. size: $maxTextureSize)")

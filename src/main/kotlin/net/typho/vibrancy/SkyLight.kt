@@ -39,7 +39,8 @@ object SkyLight {
         TEXTURE_SIZE,
         GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
         GpuFormat.D32_FLOAT,
-        "Sky light shadow map"
+        "Sky light shadow map",
+        1
     )
 
     // debug info
@@ -67,7 +68,7 @@ object SkyLight {
             target.depthTextureView!!,
             OptionalDouble.of(1.0)
         ).use { pass ->
-            pass.setPipeline(Vibrancy.skyLightShadowMapPipeline)
+            pass.setPipeline(VibrancyRenderPipelines.skyLightShadowMap)
             pass.bindTexture(
                 "u_BlockTex",
                 @Suppress("DEPRECATION")
@@ -219,7 +220,7 @@ object SkyLight {
             target.depthTextureView!!,
             OptionalDouble.empty()
         ).use { pass ->
-            pass.setPipeline(Vibrancy.skyLightRenderPipeline)
+            pass.setPipeline(VibrancyRenderPipelines.skyLight)
             pass.bindTexture(
                 "u_BlockTex",
                 @Suppress("DEPRECATION")

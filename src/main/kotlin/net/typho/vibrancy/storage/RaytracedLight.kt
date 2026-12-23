@@ -33,8 +33,10 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.BlockLightType
+import net.typho.vibrancy.ThreadLocals
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
+import net.typho.vibrancy.VibrancyRenderPipelines
 import net.typho.vibrancy.ext.DrawContextExt
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
@@ -83,9 +85,10 @@ open class RaytracedLight(
     val shadowMap = ShadowMap(
         TEXTURE_SIZE,
         TEXTURE_SIZE,
-        GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
+        GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
         GpuFormat.D16_UNORM,
-        "Raytraced light shadow map at $pos"
+        "Raytraced light shadow map at $pos",
+        6
     )
     var dynamicShadowMap: RenderTarget? = null
         private set
@@ -251,7 +254,7 @@ open class RaytracedLight(
         RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(texture.colorTexture!!, Vector4f(0f), texture.depthTexture!!, 1.0)
 
         repeat(6) { face ->
-            Vibrancy.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
+            ThreadLocals.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 { "Update $name shadow map at $pos (face $face)" },
                 texture.colorTextureView!!,
@@ -286,7 +289,7 @@ open class RaytracedLight(
             }
         }
 
-        Vibrancy.currentViewport.remove()
+        ThreadLocals.currentViewport.remove()
 
         return true
     }
@@ -313,8 +316,8 @@ open class RaytracedLight(
             val dynamic = dynamic.bake()
 
             repeat(6) { face ->
-                Vibrancy.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
-                updateShadowMap(Vibrancy.raytracedLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid", context) { pass, face ->
+                ThreadLocals.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
+                updateShadowMap(VibrancyRenderPipelines.raytracedLightDynamicShadowMap, dynamicShadowMap, "dynamic solid", context) { pass, face ->
                     context.`vibrancy$cameraFace`(
                         0,
                         (camera.intX - pos.x) + camera.fracX,
@@ -336,7 +339,7 @@ open class RaytracedLight(
                 }
             }
 
-            Vibrancy.currentViewport.remove()
+            ThreadLocals.currentViewport.remove()
         }
     }
 
@@ -345,7 +348,7 @@ open class RaytracedLight(
 
         if (batches.isNotEmpty()) {
             if (batches.any { it.value.solid != null }) {
-                updateShadowMap(Vibrancy.raytracedLightShadowMapPipeline, shadowMap.solid, "solid", context) { pass, face ->
+                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.solid, "solid", context) { pass, face ->
                     context.`vibrancy$face`(12, face)
 
                     for ((region, group) in batches) {
@@ -370,10 +373,10 @@ open class RaytracedLight(
             }
 
             if (batches.any { it.value.translucent != null }) {
-                updateShadowMap(Vibrancy.raytracedLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent", context) { pass, face ->
+                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.translucentOrNew(), "translucent", context) { pass, face ->
                     context.`vibrancy$face`(12, face)
 
-                    for ((region, group) in batches) {
+                    for ([region, group] in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue
 
@@ -414,10 +417,10 @@ open class RaytracedLight(
             true
         )
         pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-        val translucent = shadowMap.translucent ?: ShadowMap.emptyBlockMap
-        pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
-        pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
-        pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyBlockMap).depthTextureView!!, shadowSampler)
+        //val translucent = shadowMap.translucent ?: ShadowMap.emptyPointLightMap
+        //pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+        //pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
+        //pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyPointLightMap).depthTextureView!!, shadowSampler)
 
         // TODO translucent dynamic shadows
 
@@ -496,10 +499,10 @@ open class RaytracedLight(
         )
 
         pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-        val translucent = shadowMap.translucent ?: ShadowMap.emptyBlockMap
-        pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
-        pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
-        pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyBlockMap).depthTextureView!!, shadowSampler)
+        //val translucent = shadowMap.translucent ?: ShadowMap.emptyPointLightMap
+        //pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+        //pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
+        //pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyPointLightMap).depthTextureView!!, shadowSampler)
 
         context.`vibrancy$camera`(
             0,

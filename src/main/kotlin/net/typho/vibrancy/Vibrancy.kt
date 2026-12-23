@@ -1,21 +1,14 @@
 package net.typho.vibrancy
 
 import com.mojang.blaze3d.GpuFormat
-import com.mojang.blaze3d.PrimitiveTopology
-import com.mojang.blaze3d.pipeline.*
-import com.mojang.blaze3d.platform.BlendFactor
-import com.mojang.blaze3d.platform.CompareOp
 import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.NativeImage
-import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
-import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.impl.CompactChunkVertex
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
@@ -27,10 +20,6 @@ import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
-import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.rendertype.OutputTarget
-import net.minecraft.client.renderer.rendertype.RenderSetup
-import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.client.renderer.texture.SpriteContents
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
@@ -39,7 +28,6 @@ import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
 import net.typho.vibrancy.debug.VibrancyDebugInfo
-import net.typho.vibrancy.ext.RenderPipelineExt
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
@@ -49,7 +37,6 @@ import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.EntityShadowBuffer
 import net.typho.vibrancy.storage.RaytracedLight
-import java.awt.Rectangle
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -66,180 +53,7 @@ object Vibrancy : ClientModInitializer {
     @JvmField
     val materialAtlasId = id("blocks/material")
 
-    @JvmField
-    val currentViewport = ThreadLocal<Rectangle>()
-
     val drawContext by lazy { DrawContext.create() }
-
-    @JvmField
-    val raytracedLightShadowMapPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/shadow_map"))
-            .withVertexShader(id("raytraced_light/shadow_map"))
-            .apply { (this as RenderPipelineExt.Builder).`vibrancy$withGeometryShader`(id("raytraced_light/shadow_map")) }
-            .withFragmentShader(id("raytraced_light/shadow_map"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
-            .build()
-    )
-    @JvmField
-    val raytracedLightDynamicShadowMapPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/shadow_map_dynamic"))
-            .withVertexShader(id("raytraced_light/shadow_map_dynamic"))
-            .apply { (this as RenderPipelineExt.Builder).`vibrancy$withGeometryShader`(id("raytraced_light/shadow_map")) }
-            .withFragmentShader(id("raytraced_light/shadow_map"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
-            .build()
-    )
-    @JvmField
-    val raytracedLightRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/render"))
-            .withVertexShader(id("raytraced_light/render"))
-            .withFragmentShader(id("raytraced_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withSampler("u_MaterialTex")
-                .withSampler("u_ShadowTex")
-                .withSampler("u_TranslucentColorTex")
-                .withSampler("u_TranslucentDepthTex")
-                .withSampler("u_DynamicShadowTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
-            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
-            .build()
-    )
-    @JvmField
-    val raytracedLightDynamicRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("raytraced_light/render_dynamic"))
-            .withVertexShader(id("raytraced_light/render_dynamic"))
-            .withFragmentShader(id("raytraced_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withSampler("u_MaterialTex")
-                .withSampler("u_ShadowTex")
-                .withSampler("u_TranslucentColorTex")
-                .withSampler("u_TranslucentDepthTex")
-                .withSampler("u_DynamicShadowTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .withUniform("u_LightInfo", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
-            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
-            .build()
-    )
-
-    @JvmField
-    val subtleLightRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("subtle_light/render"))
-            .withVertexShader(id("subtle_light/render"))
-            .withFragmentShader(id("subtle_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withSampler("u_LightTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
-            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
-            .build()
-    )
-
-    @JvmField
-    val skyLightShadowMapPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("sky_light/shadow_map"))
-            .withVertexShader(id("sky_light/shadow_map"))
-            .withFragmentShader(id("sky_light/shadow_map"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(false) // incomplete chunks at edge of render distance
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
-            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
-            .build()
-    )
-    @JvmField
-    val skyLightRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder()
-            .withLocation(id("sky_light/render"))
-            .withVertexShader(id("sky_light/render"))
-            .withFragmentShader(id("sky_light/render"))
-            .withShaderDefine("USE_VERTEX_COMPRESSION")
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withSampler("u_ShadowTex")
-                .withSampler("u_TranslucentColorTex")
-                .withSampler("u_TranslucentDepthTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, -1f, -1f))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
-            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
-            .build()
-    )
-    @JvmField
-    val debugLinesRenderPipeline = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
-            .withLocation(id("debug_lines"))
-            .withDepthStencilState(DepthStencilState(CompareOp.ALWAYS_PASS, false))
-            .build()
-    )
-    @JvmField
-    val debugLinesRenderType = RenderType.create(
-        id("debug_lines").toString(),
-        RenderSetup.builder(debugLinesRenderPipeline)
-			.setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
-            .createRenderSetup()
-    )
-    @JvmField
-    val pushConstantSizes = mapOf(
-        raytracedLightRenderPipeline to 44,
-        raytracedLightDynamicRenderPipeline to 12,
-        raytracedLightShadowMapPipeline to 16,
-        raytracedLightDynamicShadowMapPipeline to 16,
-        skyLightRenderPipeline to 128,
-        skyLightShadowMapPipeline to 80,
-        subtleLightRenderPipeline to 12
-    )
 
     val emptyTexture by lazy {
         RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(

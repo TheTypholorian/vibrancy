@@ -18,6 +18,7 @@ import net.minecraft.core.SectionPos
 import net.minecraft.world.level.block.state.BlockState
 import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.Vibrancy
+import net.typho.vibrancy.VibrancyRenderPipelines
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import org.joml.Vector3i
 import java.util.*
@@ -226,8 +227,8 @@ class BlockLightStorage(
                 target.depthTextureView!!,
                 OptionalDouble.empty()
             ).use { pass ->
-                pass.setPipeline(Vibrancy.raytracedLightRenderPipeline)
-                context.setContext(pass, Vibrancy.raytracedLightRenderPipeline)
+                pass.setPipeline(VibrancyRenderPipelines.raytracedLight)
+                context.setContext(pass, VibrancyRenderPipelines.raytracedLight)
                 pass.bindTexture(
                     "u_BlockTex",
                     @Suppress("DEPRECATION")
@@ -310,8 +311,8 @@ class BlockLightStorage(
                 target.depthTextureView!!,
                 OptionalDouble.empty()
             ).use { pass ->
-                pass.setPipeline(Vibrancy.subtleLightRenderPipeline)
-                context.setContext(pass, Vibrancy.subtleLightRenderPipeline)
+                pass.setPipeline(VibrancyRenderPipelines.subtleLight)
+                context.setContext(pass, VibrancyRenderPipelines.subtleLight)
                 pass.bindTexture(
                     "u_BlockTex",
                     @Suppress("DEPRECATION")
@@ -355,14 +356,14 @@ class BlockLightStorage(
                 target.depthTextureView!!,
                 OptionalDouble.empty()
             ).use { pass ->
-                pass.setPipeline(Vibrancy.raytracedLightDynamicRenderPipeline)
+                pass.setPipeline(VibrancyRenderPipelines.raytracedLightDynamic)
                 pass.setUniform(
                     "u_Globals",
                     (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
                         .`vibrancy$uniformBufferManager`()
                         .uniformBuffer
                 )
-                context.setContext(pass, Vibrancy.raytracedLightDynamicRenderPipeline)
+                context.setContext(pass, VibrancyRenderPipelines.raytracedLightDynamic)
 
                 raytracedLights.values.forEach {
                     it.renderDynamic(pass, camera, context)

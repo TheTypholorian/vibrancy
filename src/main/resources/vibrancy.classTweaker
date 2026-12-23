@@ -15,4 +15,5 @@ accessible field net/minecraft/client/resources/model/sprite/AtlasManager atlasB
 accessible class net/minecraft/client/resources/model/sprite/AtlasManager$PendingStitch
 
 accessible class com/mojang/blaze3d/vulkan/glsl/SpvSampler
+accessible class com/mojang/blaze3d/vulkan/glsl/SpvVariable
 extend-enum com/mojang/blaze3d/shaders/ShaderType VIBRANCY_GEOMETRY

@@ -1,61 +1,12 @@
-uint directionToFace(vec3 dir) {
-    vec3 absDir = abs(dir);
-
-    if (absDir.x >= absDir.y && absDir.x >= absDir.z) {
-        if (dir.x > 0.0) {
-            return 0u;
-        } else {
-            return 1u;
-        }
-    } else if (absDir.y >= absDir.x && absDir.y >= absDir.z) {
-        if (dir.y > 0.0) {
-            return 2u;
-        } else {
-            return 3u;
-        }
-    } else {
-        if (dir.z > 0.0) {
-            return 4u;
-        } else {
-            return 5u;
-        }
-    }
+float directionToDistance(vec3 dir) {
+    return max(max(abs(dir.x), abs(dir.y)), abs(dir.z));
 }
 
-float faceAndDirectionToDistance(vec3 dir, uint face) {
-    if (face == 0u) return dir.x;
-    if (face == 1u) return -dir.x;
-    if (face == 2u) return dir.y;
-    if (face == 3u) return -dir.y;
-    if (face == 4u) return dir.z;
-    return -dir.z;
-}
-
-// Returns [-1, 1]
-vec3 faceAndDirectionToShadowCoords(vec3 dir, uint face) {
-    if (face == 0u) return vec3(-dir.z, -dir.y, dir.x);
-    if (face == 1u) return vec3(dir.z, -dir.y, -dir.x);
-    if (face == 2u) return vec3(dir.x, dir.z, dir.y);
-    if (face == 3u) return vec3(-dir.x, dir.z, -dir.y);
-    if (face == 4u) return vec3(dir.x, -dir.y, dir.z);
+vec3 faceAndDirectionToShadowCoords(vec3 dir, int face) {
+    if (face == 0) return vec3(-dir.z, -dir.y, dir.x);
+    if (face == 1) return vec3(dir.z, -dir.y, -dir.x);
+    if (face == 2) return vec3(dir.x, dir.z, dir.y);
+    if (face == 3) return vec3(dir.x, -dir.z, -dir.y);
+    if (face == 4) return vec3(dir.x, -dir.y, dir.z);
     return vec3(-dir.x, -dir.y, -dir.z);
-}
-
-// Takes [-1, 1], returns [-1, 1]
-vec2 faceRelativeToAbsolute(vec2 coords, uint face) {
-    return vec2((coords.x + 1.0 + 2.0 * float(face)) / 6.0 - 1.0, coords.y);
-}
-
-// Takes [0, 1], returns [0, 1]
-vec2 absoluteToFaceRelative(vec2 coords, out uint face) {
-    float x = coords.x * 6.0;
-    face = uint(floor(x));
-    return vec2(fract(x), coords.y);
-}
-
-// Takes [-1, 1], returns [-1, 1]
-vec3 skyLightFisheye(vec3 pos) {
-    float power = 15.0; // TODO
-    vec3 apos = abs(pos);
-    return sign(pos) * (((1 + power) * apos) / (1 + power * apos));
 }

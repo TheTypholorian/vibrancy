@@ -3,16 +3,16 @@
   "id": "${id}",
   "version": "${version}",
   "name": "${name}",
-  "description": "${description}",
+  "description": "Minecraft lighting overhaul :3",
   "authors": [
-    "${authors}"
+    "The Typhothanian"
   ],
-  "license": "${license}",
+  "license": "MIT License",
   "contact": {
     "issues": "https://github.com/TheTypholorian/vibrancy/issues/",
     "sources": "https://github.com/TheTypholorian/vibrancy/"
   },
-  "icon": "icon.png",
+  "icon": "assets/vibrancy/icon.png",
   "entrypoints": {
     "client": [
       {
@@ -23,9 +23,13 @@
   },
   "depends": {
     "fabric-api": "*",
-    "minecraft": "${minecraft_version_range}",
+    "fabricloader": ">=${loader}",
+    "minecraft": "${minecraft}",
     "fabric-language-kotlin": "*",
     "sodium": "*"
   },
-  "accessWidener": "vibrancy.classTweaker"
+  "accessWidener": "vibrancy.classTweaker",
+  "mixins": [
+    "vibrancy.mixins.json"
+  ]
 }

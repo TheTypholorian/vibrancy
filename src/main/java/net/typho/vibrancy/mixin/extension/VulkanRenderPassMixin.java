@@ -1,6 +1,7 @@
 package net.typho.vibrancy.mixin.extension;
 
 import com.mojang.blaze3d.vulkan.VulkanRenderPass;
+import net.typho.vibrancy.ThreadLocals;
 import net.typho.vibrancy.Vibrancy;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,7 +17,7 @@ public class VulkanRenderPassMixin {
             )
     )
     private float viewportX(float x) {
-        var viewport = Vibrancy.currentViewport.get();
+        var viewport = ThreadLocals.currentViewport.get();
 
         //noinspection ConstantValue
         if (viewport != null) {
@@ -34,7 +35,7 @@ public class VulkanRenderPassMixin {
             )
     )
     private float viewportY(float y) {
-        var viewport = Vibrancy.currentViewport.get();
+        var viewport = ThreadLocals.currentViewport.get();
 
         //noinspection ConstantValue
         if (viewport != null) {
@@ -52,7 +53,7 @@ public class VulkanRenderPassMixin {
             )
     )
     private float viewportWidth(float width) {
-        var viewport = Vibrancy.currentViewport.get();
+        var viewport = ThreadLocals.currentViewport.get();
 
         //noinspection ConstantValue
         if (viewport != null) {
@@ -70,7 +71,7 @@ public class VulkanRenderPassMixin {
             )
     )
     private float viewportHeight(float height) {
-        var viewport = Vibrancy.currentViewport.get();
+        var viewport = ThreadLocals.currentViewport.get();
 
         //noinspection ConstantValue
         if (viewport != null) {
