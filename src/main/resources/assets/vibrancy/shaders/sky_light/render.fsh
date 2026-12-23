@@ -8,8 +8,19 @@ in vec2 v_TexCoord;
 in vec4 v_Color;
 in vec3 v_Normal;
 
+#ifdef VULKAN
+layout(push_constant) uniform PC {
+    uniform mat4 u_SkyMat;
+    uniform vec3 u_WorldOffset;
+    uniform vec3 u_LightOffset;
+    uniform vec3 u_LightDir;
+    uniform vec4 u_LightColor;
+};
+#else
 uniform vec3 u_LightDir;
 uniform vec4 u_LightColor;
+#endif
+
 uniform sampler2D u_BlockTex;
 uniform sampler2D u_ShadowTex;
 uniform sampler2D u_TranslucentColorTex;

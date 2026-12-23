@@ -183,7 +183,8 @@ open class SubtleLightSection(
         glBindTexture(GL_TEXTURE_3D, texture)
         glBindSampler(lightTexUniform.samplerIndex, (lightSampler as GlSampler).id)
 
-        context.`vibrancy$updateWorld`(
+        context.`vibrancy$world`(
+            0,
             (section.region.originX - camera.intX) - camera.fracX,
             (section.region.originY - camera.intY) - camera.fracY,
             (section.region.originZ - camera.intZ) - camera.fracZ

@@ -6,9 +6,19 @@
 
 in vec3 a_Normal;
 
+#ifdef VULKAN
+layout(push_constant) uniform PC {
+    uniform mat4 u_SkyMat;
+    uniform vec3 u_WorldOffset;
+    uniform vec3 u_LightOffset;
+    uniform vec3 u_LightDir;
+    uniform vec4 u_LightColor;
+};
+#else
 uniform mat4 u_SkyMat;
 uniform vec3 u_WorldOffset;
 uniform vec3 u_LightOffset;
+#endif
 
 out vec3 v_ShadowPosition;
 out vec2 v_TexCoord;

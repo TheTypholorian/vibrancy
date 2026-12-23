@@ -1,10 +1,12 @@
 package net.typho.vibrancy
 
+import com.mojang.blaze3d.GpuFormat
 import com.mojang.blaze3d.opengl.GlRenderPass
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
+import com.mojang.blaze3d.textures.GpuTexture
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
@@ -32,7 +34,13 @@ object SkyLight {
     const val TEXTURE_SIZE = 4096
 
     @JvmField
-    val shadowMap = ShadowMap(TEXTURE_SIZE, TEXTURE_SIZE, "Sky light shadow map")
+    val shadowMap = ShadowMap(
+        TEXTURE_SIZE,
+        TEXTURE_SIZE,
+        GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
+        GpuFormat.D32_FLOAT,
+        "Sky light shadow map"
+    )
 
     // debug info
     const val NUM_SHADOW_MAPS = 1

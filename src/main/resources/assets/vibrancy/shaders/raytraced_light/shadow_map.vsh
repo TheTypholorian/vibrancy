@@ -8,8 +8,15 @@
 
 in vec3 a_Normal;
 
+#ifdef VULKAN
+layout(push_constant) uniform PC {
+    uniform ivec3 u_RegionOffset;
+    uniform uint u_Face;
+};
+#else
 uniform ivec3 u_RegionOffset;
 uniform uint u_Face;
+#endif
 
 flat out float v_AlphaCutoff;
 out vec2 v_TexCoord;

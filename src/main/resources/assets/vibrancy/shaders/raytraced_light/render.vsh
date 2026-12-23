@@ -6,8 +6,16 @@
 
 in vec3 a_Normal;
 
+#ifdef VULKAN
+layout(push_constant) uniform PC {
+    uniform vec3 u_CameraPos;
+    uniform vec3 u_WorldOffset;
+    uniform ivec3 u_RegionOffset;
+};
+#else
 uniform vec3 u_WorldOffset;
 uniform ivec3 u_RegionOffset;
+#endif
 
 out vec3 v_Position;
 out vec2 v_TexCoord;

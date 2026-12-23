@@ -3,7 +3,13 @@
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
 
+#ifdef VULKAN
+layout(push_constant) uniform PC {
+    uniform vec3 u_WorldOffset;
+};
+#else
 uniform vec3 u_WorldOffset;
+#endif
 
 out vec3 v_Position;
 out vec2 v_TexCoord;

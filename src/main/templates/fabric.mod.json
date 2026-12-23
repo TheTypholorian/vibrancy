@@ -27,5 +27,5 @@
     "fabric-language-kotlin": "*",
     "sodium": "*"
   },
-  "accessWidener": "vibrancy.accesswidener"
+  "accessWidener": "vibrancy.classTweaker"
 }

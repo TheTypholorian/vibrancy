@@ -1,4 +1,4 @@
-accessWidener v2 official
+classTweaker v2 official
 
 accessible class com/mojang/blaze3d/opengl/GlDevice
 accessible class com/mojang/blaze3d/opengl/GlCommandEncoder
@@ -13,3 +13,6 @@ accessible class net/minecraft/client/resources/model/sprite/AtlasManager$AtlasE
 accessible field net/minecraft/client/resources/model/sprite/AtlasManager atlasByTexture Ljava/util/Map;
 accessible field net/minecraft/client/resources/model/sprite/AtlasManager atlasById Ljava/util/Map;
 accessible class net/minecraft/client/resources/model/sprite/AtlasManager$PendingStitch
+
+accessible class com/mojang/blaze3d/vulkan/glsl/SpvSampler
+extend-enum com/mojang/blaze3d/shaders/ShaderType VIBRANCY_GEOMETRY

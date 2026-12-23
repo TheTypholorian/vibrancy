@@ -1,4 +1,4 @@
-package net.typho.vibrancy.mixin.viewport;
+package net.typho.vibrancy.mixin.extension;
 
 import com.mojang.blaze3d.opengl.GlCommandEncoder;
 import net.typho.vibrancy.Vibrancy;

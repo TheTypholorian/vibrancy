@@ -1,4 +1,6 @@
+
 import io.github.klahap.dotenv.DotEnvBuilder
+import sun.java2d.StateTrackable
 
 plugins {
     kotlin("jvm")
@@ -19,7 +21,7 @@ fletchingTable {
     }
 }
 
-val accessWidener = rootProject.file("src/main/resources/vibrancy.accesswidener")
+val accessWidener = rootProject.file("src/main/resources/vibrancy.classTweaker")
 
 modstitch {
     modLoaderVersion = property("deps.loader_version") as String
@@ -86,7 +88,7 @@ modstitch {
 loom {
     runs {
         named("client") {
-            programArgs("--renderDebugLabels")
+            programArgs("--renderDebugLabels", "--graphicsBackend", "vulkan", "--vulkanValidation")
         }
     }
 }

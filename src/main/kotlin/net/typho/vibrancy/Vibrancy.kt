@@ -10,6 +10,7 @@ import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.shaders.UniformType
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
+import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
@@ -38,6 +39,7 @@ import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
 import net.typho.vibrancy.debug.VibrancyDebugInfo
+import net.typho.vibrancy.ext.RenderPipelineExt
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
@@ -74,6 +76,7 @@ object Vibrancy : ClientModInitializer {
         RenderPipeline.builder()
             .withLocation(id("raytraced_light/shadow_map"))
             .withVertexShader(id("raytraced_light/shadow_map"))
+            .apply { (this as RenderPipelineExt.Builder).`vibrancy$withGeometryShader`(id("raytraced_light/shadow_map")) }
             .withFragmentShader(id("raytraced_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withBindGroupLayout(BindGroupLayout.builder()
@@ -92,6 +95,7 @@ object Vibrancy : ClientModInitializer {
         RenderPipeline.builder()
             .withLocation(id("raytraced_light/shadow_map_dynamic"))
             .withVertexShader(id("raytraced_light/shadow_map_dynamic"))
+            .apply { (this as RenderPipelineExt.Builder).`vibrancy$withGeometryShader`(id("raytraced_light/shadow_map")) }
             .withFragmentShader(id("raytraced_light/shadow_map"))
             .withShaderDefine("USE_VERTEX_COMPRESSION")
             .withBindGroupLayout(BindGroupLayout.builder()
@@ -101,7 +105,7 @@ object Vibrancy : ClientModInitializer {
             .withCull(true)
             .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
             .build()
     )
     @JvmField
@@ -148,7 +152,7 @@ object Vibrancy : ClientModInitializer {
             .withCull(true)
             .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
             .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
@@ -226,6 +230,17 @@ object Vibrancy : ClientModInitializer {
 			.setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
             .createRenderSetup()
     )
+    @JvmField
+    val pushConstantSizes = mapOf(
+        raytracedLightRenderPipeline to 44,
+        raytracedLightDynamicRenderPipeline to 12,
+        raytracedLightShadowMapPipeline to 16,
+        raytracedLightDynamicShadowMapPipeline to 16,
+        skyLightRenderPipeline to 128,
+        skyLightShadowMapPipeline to 80,
+        subtleLightRenderPipeline to 12
+    )
+
     val emptyTexture by lazy {
         RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(
             "Empty texture",

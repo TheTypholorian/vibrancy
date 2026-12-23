@@ -42,33 +42,34 @@ public class GLDrawContextMixin implements DrawContextExt {
     }
 
     @Override
-    public void vibrancy$updateCamera(float x, float y, float z) {
+    public void vibrancy$camera(int offset, float x, float y, float z) {
         glUniform3f(vibrancy$cameraPosUniform, x, y, z);
     }
 
     @Override
-    public void vibrancy$updateFace(int face) {
+    public void vibrancy$world(int offset, float worldX, float worldY, float worldZ) {
+        glUniform3f(vibrancy$worldOffsetUniform, worldX, worldY, worldZ);
+    }
+
+    @Override
+    public void vibrancy$region(int offset, int regionX, int regionY, int regionZ) {
+        glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
+    }
+
+    @Override
+    public void vibrancy$face(int offset, int face) {
         glUniform1ui(vibrancy$faceUniform, face);
     }
 
     @Override
-    public void vibrancy$updateCameraAfterFace(float x, float y, float z) {
+    public void vibrancy$worldRegion(int offset, float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ) {
+        glUniform3f(vibrancy$worldOffsetUniform, worldX, worldY, worldZ);
+        glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
+    }
+
+    @Override
+    public void vibrancy$cameraFace(int offset, float x, float y, float z, int face) {
         glUniform3f(vibrancy$cameraPosUniform, x, y, z);
-    }
-
-    @Override
-    public void vibrancy$updateWorldRegionAfterCamera(float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ) {
-        glUniform3f(vibrancy$worldOffsetUniform, worldX, worldY, worldZ);
-        glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
-    }
-
-    @Override
-    public void vibrancy$updateWorld(float worldX, float worldY, float worldZ) {
-        glUniform3f(vibrancy$worldOffsetUniform, worldX, worldY, worldZ);
-    }
-
-    @Override
-    public void vibrancy$updateRegionAfterFace(int regionX, int regionY, int regionZ) {
-        glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
+        glUniform1ui(vibrancy$faceUniform, face);
     }
 }

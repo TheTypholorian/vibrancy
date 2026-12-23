@@ -10,6 +10,7 @@ import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
+import com.mojang.blaze3d.textures.GpuTexture
 import net.caffeinemc.mods.sodium.api.texture.SpriteUtil
 import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
@@ -79,7 +80,13 @@ open class RaytracedLight(
     var updateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
 
     @JvmField
-    val shadowMap = ShadowMap(TEXTURE_SIZE * 6, TEXTURE_SIZE, "Raytraced light shadow map at $pos")
+    val shadowMap = ShadowMap(
+        TEXTURE_SIZE,
+        TEXTURE_SIZE,
+        GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
+        GpuFormat.D16_UNORM,
+        "Raytraced light shadow map at $pos"
+    )
     var dynamicShadowMap: RenderTarget? = null
         private set
     @JvmField
@@ -240,9 +247,7 @@ open class RaytracedLight(
         }
     }
 
-    fun updateShadowMap(pipeline: RenderPipeline, texture: RenderTarget, name: String, context: DrawContext, draw: (pass: RenderPass) -> Unit): Boolean {
-        context as DrawContextExt
-
+    fun updateShadowMap(pipeline: RenderPipeline, texture: RenderTarget, name: String, context: DrawContext, draw: (pass: RenderPass, face: Int) -> Unit): Boolean {
         RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(texture.colorTexture!!, Vector4f(0f), texture.depthTexture!!, 1.0)
 
         repeat(6) { face ->
@@ -256,7 +261,6 @@ open class RaytracedLight(
             ).use { pass ->
                 pass.setPipeline(pipeline)
                 context.setContext(pass, pipeline)
-                context.`vibrancy$updateFace`(face)
                 pass.bindTexture(
                     "u_BlockTex",
                     @Suppress("DEPRECATION")
@@ -278,7 +282,7 @@ open class RaytracedLight(
 
                 pass.setUniform("u_LightInfo", infoBuffer)
 
-                draw(pass)
+                draw(pass, face)
             }
         }
 
@@ -310,11 +314,13 @@ open class RaytracedLight(
 
             repeat(6) { face ->
                 Vibrancy.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
-                updateShadowMap(Vibrancy.raytracedLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid", context) { pass ->
-                    context.`vibrancy$updateCameraAfterFace`(
+                updateShadowMap(Vibrancy.raytracedLightDynamicShadowMapPipeline, dynamicShadowMap, "dynamic solid", context) { pass, face ->
+                    context.`vibrancy$cameraFace`(
+                        0,
                         (camera.intX - pos.x) + camera.fracX,
                         (camera.intY - pos.y) + camera.fracY,
-                        (camera.intZ - pos.z) + camera.fracZ
+                        (camera.intZ - pos.z) + camera.fracZ,
+                        face
                     )
 
                     val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
@@ -339,7 +345,9 @@ open class RaytracedLight(
 
         if (batches.isNotEmpty()) {
             if (batches.any { it.value.solid != null }) {
-                updateShadowMap(Vibrancy.raytracedLightShadowMapPipeline, shadowMap.solid, "solid", context) { pass ->
+                updateShadowMap(Vibrancy.raytracedLightShadowMapPipeline, shadowMap.solid, "solid", context) { pass, face ->
+                    context.`vibrancy$face`(12, face)
+
                     for ((region, group) in batches) {
                         val batch = group.solid ?: continue
                         val resources = region.resources ?: continue
@@ -348,7 +356,8 @@ open class RaytracedLight(
                         pass.setVertexBuffer(0, resources.geometryBuffer.slice())
                         pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
 
-                        context.`vibrancy$updateRegionAfterFace`(
+                        context.`vibrancy$region`(
+                            0,
                             region.originX - pos.x,
                             region.originY - pos.y,
                             region.originZ - pos.z
@@ -361,7 +370,9 @@ open class RaytracedLight(
             }
 
             if (batches.any { it.value.translucent != null }) {
-                updateShadowMap(Vibrancy.raytracedLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent", context) { pass ->
+                updateShadowMap(Vibrancy.raytracedLightShadowMapPipeline, shadowMap.translucentOrNew(), "translucent", context) { pass, face ->
+                    context.`vibrancy$face`(12, face)
+
                     for ((region, group) in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue
@@ -370,7 +381,8 @@ open class RaytracedLight(
                         pass.setVertexBuffer(0, resources.geometryBuffer.slice())
                         pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
 
-                        context.`vibrancy$updateRegionAfterFace`(
+                        context.`vibrancy$region`(
+                            0,
                             region.originX - pos.x,
                             region.originY - pos.y,
                             region.originZ - pos.z
@@ -409,7 +421,8 @@ open class RaytracedLight(
 
         // TODO translucent dynamic shadows
 
-        context.`vibrancy$updateCamera`(
+        context.`vibrancy$camera`(
+            0,
             (camera.intX - pos.x) + camera.fracX,
             (camera.intY - pos.y) + camera.fracY,
             (camera.intZ - pos.z) + camera.fracZ
@@ -424,7 +437,8 @@ open class RaytracedLight(
             pass.setVertexBuffer(0, resources.geometryBuffer.slice())
             pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
 
-            context.`vibrancy$updateWorldRegionAfterCamera`(
+            context.`vibrancy$worldRegion`(
+                16,
                 (region.originX - camera.intX) - camera.fracX,
                 (region.originY - camera.intY) - camera.fracY,
                 (region.originZ - camera.intZ) - camera.fracZ,
@@ -487,7 +501,8 @@ open class RaytracedLight(
         pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
         pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyBlockMap).depthTextureView!!, shadowSampler)
 
-        context.`vibrancy$updateCamera`(
+        context.`vibrancy$camera`(
+            0,
             (camera.intX - pos.x) + camera.fracX,
             (camera.intY - pos.y) + camera.fracY,
             (camera.intZ - pos.z) + camera.fracZ

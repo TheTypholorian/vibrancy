@@ -8,8 +8,15 @@ in vec2 UV0;
 in vec4 Color;
 in vec3 Normal;
 
+#ifdef VULKAN
+layout(push_constant) uniform PC {
+    uniform vec3 u_CameraPos;
+    uniform uint u_Face;
+};
+#else
 uniform vec3 u_CameraPos;
 uniform uint u_Face;
+#endif
 
 flat out float v_AlphaCutoff;
 out vec2 v_TexCoord;

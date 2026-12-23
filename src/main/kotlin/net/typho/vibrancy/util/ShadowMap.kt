@@ -12,10 +12,14 @@ class ShadowMap(
     @JvmField
     val height: Int,
     @JvmField
+    val usage: Int,
+    @JvmField
+    val depthFormat: GpuFormat,
+    @JvmField
     val name: String
 ) : AutoCloseable {
     @JvmField
-    val solid = TextureTarget("$name (solid)", width, height, true, GpuFormat.RGBA8_UNORM)
+    val solid = VibrancyTextureTarget("$name (solid)", width, height, true, GpuFormat.RGBA8_UNORM, depthFormat, usage)
     var translucent: TextureTarget? = null
         set(value) {
             field?.destroyBuffers()

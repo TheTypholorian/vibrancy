@@ -13,6 +13,6 @@ uniform sampler3D u_LightTex;
 out vec4 fragColor;
 
 void main() {
-    vec4 color = texture(u_BlockTex, v_TexCoord) * vec4(texture(u_LightTex, (v_Position + 1.0) / 18.0).rgb * 4 /* TODO */, 1.0) * v_Color;
+    vec4 color = texture(u_BlockTex, v_TexCoord) * vec4(texture(u_LightTex, (v_Position + 1.0) / 18.0).rgb * 3 /* TODO */, 1.0) * v_Color;
     fragColor = vec4(color.rgb * color.a, 0);
 }

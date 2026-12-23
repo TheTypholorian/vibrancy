@@ -1,24 +1,15 @@
 package net.typho.vibrancy.ext;
 
 public interface DrawContextExt {
-    void vibrancy$updateCamera(float x, float y, float z);
+    void vibrancy$camera(int offset, float x, float y, float z);
 
-    void vibrancy$updateFace(
-            int face
-    );
+    void vibrancy$world(int offset, float worldX, float worldY, float worldZ);
 
-    void vibrancy$updateCameraAfterFace(float x, float y, float z);
+    void vibrancy$region(int offset, int regionX, int regionY, int regionZ);
 
-    void vibrancy$updateWorldRegionAfterCamera(
-            float worldX, float worldY, float worldZ,
-            int regionX, int regionY, int regionZ
-    );
+    void vibrancy$face(int offset, int face);
 
-    void vibrancy$updateWorld(
-            float worldX, float worldY, float worldZ
-    );
+    void vibrancy$worldRegion(int offset, float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ);
 
-    void vibrancy$updateRegionAfterFace(
-            int regionX, int regionY, int regionZ
-    );
+    void vibrancy$cameraFace(int offset, float x, float y, float z, int face);
 }
