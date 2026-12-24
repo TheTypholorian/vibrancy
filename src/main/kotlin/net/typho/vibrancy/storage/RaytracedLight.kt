@@ -39,7 +39,7 @@ import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.storage.EntityShadowBuffer.bake
+import net.typho.vibrancy.storage.EntityBuffer.bake
 import net.typho.vibrancy.util.CubeMapTarget
 import net.typho.vibrancy.util.CubeShadowMap
 import org.joml.Vector4f
@@ -93,7 +93,7 @@ open class RaytracedLight(
         protected set
     var sections: Map<RenderRegion, List<RenderSection>> = mapOf()
         protected set
-    var dynamic: List<EntityShadowBuffer.Instance> = listOf()
+    var dynamic: List<EntityBuffer.Instance> = listOf()
         protected set
     val numShadowMaps: Int
         get() {
@@ -313,7 +313,7 @@ open class RaytracedLight(
                 )
 
                 val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
-                pass.setVertexBuffer(0, EntityShadowBuffer.vertexBuffer.slice())
+                pass.setVertexBuffer(0, EntityBuffer.get().slice())
                 pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
 
                 for ([texture, batch] in dynamic.batches) {
@@ -450,7 +450,7 @@ open class RaytracedLight(
             }
         }
 
-        dynamic = entities.mapNotNull { EntityShadowBuffer.getOrRender(it) } + blockEntities.mapNotNull { EntityShadowBuffer.getOrRender(it, viewport) }
+        dynamic = entities.mapNotNull { EntityBuffer.getOrRender(it) } + blockEntities.mapNotNull { EntityBuffer.getOrRender(it, viewport) }
     }
 
     fun renderDynamic(pass: RenderPass, camera: CameraTransform, context: DrawContext) {
@@ -492,7 +492,7 @@ open class RaytracedLight(
         pass.setUniform("u_LightInfo", infoBuffer)
 
         val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
-        pass.setVertexBuffer(0, EntityShadowBuffer.vertexBuffer.slice())
+        pass.setVertexBuffer(0, EntityBuffer.get().slice())
         pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
 
         for ([texture, batch] in dynamic.batches) {

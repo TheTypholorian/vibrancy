@@ -38,24 +38,19 @@ import org.lwjgl.system.MemoryUtil
 import java.util.function.Supplier
 import kotlin.math.sqrt
 
-object EntityShadowBuffer {
-    const val POSITION_BIT = 1 shl 0
+object EntityBuffer {
     const val POSITION_OFFSET = 0
     const val POSITION_SIZE = 3 * Float.SIZE_BYTES
 
-    const val TEXTURE_BIT = 1 shl 1
     const val TEXTURE_OFFSET = POSITION_OFFSET + POSITION_SIZE
     const val TEXTURE_SIZE = 2 * Float.SIZE_BYTES
 
-    const val COLOR_BIT = 1 shl 2
     const val COLOR_OFFSET = TEXTURE_OFFSET + TEXTURE_SIZE
     const val COLOR_SIZE = Int.SIZE_BYTES
 
-    const val NORMAL_BIT = 1 shl 3
     const val NORMAL_OFFSET = COLOR_OFFSET + COLOR_SIZE
     const val NORMAL_SIZE = Int.SIZE_BYTES
 
-    const val FULLY_WRITTEN = POSITION_BIT or TEXTURE_BIT or COLOR_BIT or NORMAL_BIT
     const val STRIDE = NORMAL_OFFSET + NORMAL_SIZE
 
     // capacity (in quads) of the vertex and index buffers
@@ -84,9 +79,17 @@ object EntityShadowBuffer {
     private val entities = mutableMapOf<Entity, Instance?>()
     private val blockEntities = mutableMapOf<BlockPos, Instance?>()
 
-    private lateinit var vertexBufferMap: GpuBufferSlice.MappedView
-    var vertexBuffer: GpuBuffer = resize(512)
-        private set
+    private var vertexBufferMap: GpuBufferSlice.MappedView? = null
+        set(value) {
+            field?.close()
+            field = value
+        }
+    private var vertexBuffer: GpuBuffer = resize(512)
+
+    fun get(): GpuBuffer {
+        vertexBufferMap = null
+        return vertexBuffer
+    }
 
     class Staged private constructor(
         label: Supplier<String>,
@@ -153,7 +156,7 @@ object EntityShadowBuffer {
             val quads = bytes / STRIDE / 4
             val newSize = (quadCapacity * 2).coerceAtLeast(quads)
             println("Resizing vibrancy entity buffer to $newSize quads")
-            vertexBufferMap.close()
+            vertexBufferMap = null
             val old = vertexBuffer
             resize(newSize)
 
@@ -173,7 +176,6 @@ object EntityShadowBuffer {
             GpuBuffer.USAGE_MAP_WRITE or GpuBuffer.USAGE_COPY_DST or GpuBuffer.USAGE_COPY_SRC or GpuBuffer.USAGE_VERTEX,
             quadCapacity.toLong() * 4 * STRIDE
         )
-        vertexBufferMap = vertexBuffer.map(false, true)
 
         return vertexBuffer
     }
@@ -194,9 +196,10 @@ object EntityShadowBuffer {
         private var isWritingVertex = false
         // vertex count inside the current quad (0-3)
         private var vertexCounter = 0
+        private val buffer = vertexBufferMap ?: vertexBuffer.map(false, true).also { vertexBufferMap = it }
 
         fun checkIfOverlapped() {
-            if (EntityShadowBuffer.drawId != drawId) {
+            if (EntityBuffer.drawId != drawId) {
                 throw IllegalStateException("Entity shadow vertex consumer was used after a new one was created")
             }
         }
@@ -217,7 +220,7 @@ object EntityShadowBuffer {
             ensureCapacity(endIndex)
             VertexSerializerRegistry.instance()
                 .get(format, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
-                .serialize(ptr, MemoryUtil.memAddress(vertexBufferMap.data(), index), count)
+                .serialize(ptr, MemoryUtil.memAddress(buffer.data(), index), count)
 
             vertexCounter = (vertexCounter + count) % 4
             index = endIndex
@@ -229,11 +232,11 @@ object EntityShadowBuffer {
             checkIfOverlapped()
 
             if (fillInColor) {
-                vertexBufferMap.data().putInt(index - STRIDE + COLOR_OFFSET, 0xFFFFFFFF.toInt())
+                buffer.data().putInt(index - STRIDE + COLOR_OFFSET, 0xFFFFFFFF.toInt())
             }
 
             if (calculateNormals && vertexCounter == 3) {
-                val data = vertexBufferMap.data()
+                val data = buffer.data()
 
                 val x0 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET)
                 val y0 = data.getFloat(index - STRIDE * 3 + POSITION_OFFSET + 4)
@@ -277,7 +280,7 @@ object EntityShadowBuffer {
         ): VertexConsumer {
             finishVertex()
             isWritingVertex = true
-            val buffer = vertexBufferMap.data()
+            val buffer = buffer.data()
             buffer.putFloat(index, x)
             buffer.putFloat(index + 4, y)
             buffer.putFloat(index + 8, z)
@@ -299,7 +302,7 @@ object EntityShadowBuffer {
         ) {
             finishVertex()
 
-            val buffer = vertexBufferMap.data()
+            val buffer = buffer.data()
             buffer.putFloat(index, x)
             buffer.putFloat(index + 4, y)
             buffer.putFloat(index + 8, z)
@@ -326,13 +329,13 @@ object EntityShadowBuffer {
         ) = setColor(ColorABGR.pack(r, g, b, a))
 
         override fun setColor(color: Int): VertexConsumer {
-            val buffer = vertexBufferMap.data()
+            val buffer = buffer.data()
             buffer.putInt(index + COLOR_OFFSET, ColorARGB.toABGR(color))
             return this
         }
 
         override fun setUv(u: Float, v: Float): VertexConsumer {
-            val buffer = vertexBufferMap.data()
+            val buffer = buffer.data()
             buffer.putFloat(index + TEXTURE_OFFSET, u)
             buffer.putFloat(index + TEXTURE_OFFSET + 4, v)
             return this
@@ -347,7 +350,7 @@ object EntityShadowBuffer {
             y: Float,
             z: Float
         ): VertexConsumer {
-            val buffer = vertexBufferMap.data()
+            val buffer = buffer.data()
             buffer.putInt(index + NORMAL_OFFSET, NormI8.pack(x, y, z))
             return this
         }

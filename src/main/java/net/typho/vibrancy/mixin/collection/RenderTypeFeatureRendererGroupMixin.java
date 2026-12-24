@@ -2,7 +2,7 @@ package net.typho.vibrancy.mixin.collection;
 
 import net.minecraft.client.renderer.StagedVertexBuffer;
 import net.minecraft.client.renderer.rendertype.RenderType;
-import net.typho.vibrancy.storage.EntityShadowBuffer;
+import net.typho.vibrancy.storage.EntityBuffer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -22,7 +22,7 @@ public class RenderTypeFeatureRendererGroupMixin {
             cancellable = true
     )
     private void getOrAddDraw(RenderType renderType, CallbackInfoReturnable<StagedVertexBuffer.Draw> cir) {
-        if (stagedBuffer instanceof EntityShadowBuffer.Staged staged) {
+        if (stagedBuffer instanceof EntityBuffer.Staged staged) {
             cir.setReturnValue(staged.appendDraw(renderType));
         }
     }

@@ -35,7 +35,7 @@ import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
-import net.typho.vibrancy.storage.EntityShadowBuffer
+import net.typho.vibrancy.storage.EntityBuffer
 import net.typho.vibrancy.storage.RaytracedLight
 
 object Vibrancy : ClientModInitializer {
@@ -189,7 +189,7 @@ object Vibrancy : ClientModInitializer {
             drawCallsThisFrame = 0
         }
         LevelRenderEvents.END_EXTRACTION.register {
-            EntityShadowBuffer.clear()
+            EntityBuffer.clear()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
             allBlockLightStorages().forEach { it.collectDynamic(viewport) }
         }
