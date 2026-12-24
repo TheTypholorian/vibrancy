@@ -82,7 +82,8 @@ class BlockLightStorage(
                 }
             }
 
-            val chunk = Minecraft.getInstance().level!!.getChunk(section.chunkX, section.chunkZ)
+            val level = Minecraft.getInstance().level!!
+            val chunk = level.getChunk(section.chunkX, section.chunkZ)
 
             @Suppress("SENSELESS_COMPARISON")
             if (chunk != null) {
@@ -115,7 +116,7 @@ class BlockLightStorage(
                             this.raytracedLights[pos] = if (oldLight?.state == state) {
                                 old.remove(pos)
                                 oldLight
-                            } else RaytracedLight(pos, state)
+                            } else BlockLightType.Raytraced.registry[state]!!.second(level, pos, state)
                         }
 
                         // TODO check neighbors
@@ -178,34 +179,38 @@ class BlockLightStorage(
         lightsUpdated = 0
 
         for (light in raytracedLights.values) {
-            if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32) /* TODO */) {
-                if (light.animatedTextures.isNotEmpty()) {
-                    light.updateShadowMap(context)
-                    lightsUpdated++
+            if (light.isEnabled()) {
+                if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32) /* TODO */) {
+                    if (light.isShadowMapPersistentlyDirty()) {
+                        light.updateShadowMap(context)
+                        lightsUpdated++
 
-                    if (light.updateDirty) {
-                        light.updateDirty = false
-                        light.numUpdates++
+                        if (light.updateDirty) {
+                            light.updateDirty = false
+                            light.numUpdates++
+                        }
                     }
-                }
 
-                light.updateDynamicShadowMap(camera, context)
+                    light.updateDynamicShadowMap(camera, context)
+                }
             }
         }
 
         for (light in raytracedLights.values) {
-            if (light.collectDirty) {
-                light.collect()
-                light.collectDirty = false
-                light.numCollects++
-                lightsCollected++
-            }
+            if (light.isEnabled()) {
+                if (light.collectDirty) {
+                    light.collect()
+                    light.collectDirty = false
+                    light.numCollects++
+                    lightsCollected++
+                }
 
-            if (light.updateDirty) {
-                light.updateShadowMap(context)
-                lightsUpdated++
-                light.updateDirty = false
-                light.numUpdates++
+                if (light.updateDirty) {
+                    light.updateShadowMap(context)
+                    lightsUpdated++
+                    light.updateDirty = false
+                    light.numUpdates++
+                }
             }
         }
 
@@ -348,7 +353,7 @@ class BlockLightStorage(
         }
     }
 
-    fun renderDynamic(camera: CameraTransform, target: RenderTarget, context: DrawContext) {
+    fun renderDynamic(camera: CameraTransform, target: RenderTarget, viewport: Viewport, context: DrawContext) {
         if (raytracedLights.values.any { it.dynamic.isNotEmpty() }) {
             val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
             val indexBuffer = sequentialBuffer.getBuffer(raytracedLights.values.maxOf { it.dynamic.maxElementCount }) // TODO
@@ -371,7 +376,7 @@ class BlockLightStorage(
                 pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                 raytracedLights.values.forEach {
-                    it.renderDynamic(pass, camera, context)
+                    it.renderDynamic(pass, camera, viewport, context)
                 }
             }
         }

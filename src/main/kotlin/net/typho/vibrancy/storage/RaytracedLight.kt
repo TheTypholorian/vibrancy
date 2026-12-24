@@ -26,6 +26,7 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
+import net.minecraft.world.level.Level
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -49,11 +50,13 @@ import kotlin.math.ceil
 
 open class RaytracedLight(
     @JvmField
+    val level: Level,
+    @JvmField
     val pos: BlockPos,
     @JvmField
     val state: BlockState,
     @JvmField
-    val info: BlockLightType.Raytraced.Info = BlockLightType.Raytraced.registry[state]!!
+    val info: BlockLightType.Raytraced.Info
 ) : AutoCloseable {
     companion object {
         const val HIGH_QUALITY_RADIUS = 9
@@ -105,7 +108,7 @@ open class RaytracedLight(
     @JvmField
     val infoBuffer = RenderSystem.getDevice().createBuffer(
         { "Raytraced light info at $pos" },
-        GpuBuffer.USAGE_UNIFORM,
+        infoBufferUsage(),
         ByteBuffer.allocateDirect(32)
             .order(ByteOrder.nativeOrder())
             .putFloat(info.color.x())
@@ -131,6 +134,8 @@ open class RaytracedLight(
         infoBuffer.close()
     }
 
+    protected open fun infoBufferUsage() = GpuBuffer.USAGE_UNIFORM
+
     class BatchGroup(
         @JvmField
         val solid: MultiDrawBatch?,
@@ -153,11 +158,19 @@ open class RaytracedLight(
         }
     }
 
-    fun isCulled(viewport: Viewport): Boolean {
+    open fun isEnabled() = true
+
+    open fun isShadowMapPersistentlyDirty() = animatedTextures.isNotEmpty()
+
+    open fun isCulled(viewport: Viewport): Boolean {
+        if (!isEnabled()) {
+            return true
+        }
+
         return !sections.any { [region, sections] -> sections.any { it.isVisible(viewport) } }
     }
 
-    fun collect() {
+    open fun collect() {
         val textures = mutableMapOf<Identifier, TextureAtlasSprite>()
         val transmissionAtlas = Minecraft.getInstance().atlasManager.getAtlasOrThrow(Vibrancy.transmissionAtlasId)
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
@@ -236,7 +249,7 @@ open class RaytracedLight(
         }
     }
 
-    fun updateShadowMap(pipeline: RenderPipeline, texture: CubeMapTarget, name: String, context: DrawContext, draw: (pass: RenderPass) -> Unit): Boolean {
+    open fun updateShadowMap(pipeline: RenderPipeline, texture: CubeMapTarget, name: String, context: DrawContext, draw: (pass: RenderPass) -> Unit): Boolean {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Update $name shadow map at $pos" },
             texture.colorTextureRenderView!!,
@@ -273,7 +286,7 @@ open class RaytracedLight(
         return true
     }
 
-    fun updateDynamicShadowMap(camera: CameraTransform, context: DrawContext) {
+    open fun updateDynamicShadowMap(camera: CameraTransform, context: DrawContext) {
         context as DrawContextExt
 
         if (dynamic.isNotEmpty()) {
@@ -317,7 +330,7 @@ open class RaytracedLight(
         }
     }
 
-    fun updateShadowMap(context: DrawContext) {
+    open fun updateShadowMap(context: DrawContext) {
         context as DrawContextExt
 
         if (batches.isNotEmpty()) {
@@ -373,7 +386,7 @@ open class RaytracedLight(
         }
     }
 
-    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext, translucent: Boolean): Boolean {
+    open fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext, translucent: Boolean): Boolean {
         context as DrawContextExt
 
         if (isCulled(viewport)) {
@@ -430,7 +443,7 @@ open class RaytracedLight(
         return true
     }
 
-    fun collectDynamic(viewport: Viewport) {
+    open fun collectDynamic(viewport: Viewport) {
         dynamic = listOf()
 
         if (viewport.blockCoord.distSqr(pos) > (32 * 32)) { // TODO
@@ -453,8 +466,12 @@ open class RaytracedLight(
         dynamic = entities.mapNotNull { EntityBuffer.getOrRender(it) } + blockEntities.mapNotNull { EntityBuffer.getOrRender(it, viewport) }
     }
 
-    fun renderDynamic(pass: RenderPass, camera: CameraTransform, context: DrawContext) {
+    open fun renderDynamic(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext) {
         context as DrawContextExt
+
+        if (isCulled(viewport)) {
+            return
+        }
 
         val dynamic = dynamic.filter { it.isVisible }.bake()
 

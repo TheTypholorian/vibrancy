@@ -225,7 +225,9 @@ object Vibrancy : ClientModInitializer {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
-            allBlockLightStorages().forEach { it.renderDynamic(camera, target, drawContext) }
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+            allBlockLightStorages().forEach { it.renderDynamic(camera, target, viewport, drawContext) }
         }
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         ClientLifecycleEvents.CLIENT_STOPPING.register {

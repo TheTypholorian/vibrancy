@@ -16,6 +16,7 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
 
     init {
         registry[BlockLightType.Raytraced.id] = BlockLightType.Raytraced
+        registry[BlockLightType.Conduit.id] = BlockLightType.Conduit
         registry[BlockLightType.Subtle.id] = BlockLightType.Subtle
     }
 
