@@ -37,7 +37,9 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
             }
         }
 
-        fun loadFile(id: Identifier, stack: List<Resource>): JsonObject = files.computeIfAbsent(id) {
+        fun loadFile(id: Identifier, stack: List<Resource>): JsonObject {
+            files[id]?.let { return it }
+
             val jsons = stack.map { it.open().use { JsonParser.parseReader(it.reader()) as JsonObject } }
 
             for (json in jsons) {
@@ -48,10 +50,10 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
                 }
             }
 
-            jsons.fold(JsonObject()) { accum, json ->
+            return jsons.fold(JsonObject()) { accum, json ->
                 accum.mergeFrom(json)
                 accum
-            }
+            }.also { files[id] = it }
         }
 
         for ([file, stack] in resources) {

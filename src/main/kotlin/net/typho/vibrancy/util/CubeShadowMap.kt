@@ -1,7 +1,9 @@
 package net.typho.vibrancy.util
 
 import com.mojang.blaze3d.GpuFormat
+import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.textures.GpuSampler
 import com.mojang.blaze3d.textures.GpuTexture
 import net.typho.vibrancy.storage.RaytracedLight
 import org.joml.Vector4f
@@ -9,8 +11,6 @@ import org.joml.Vector4f
 class CubeShadowMap(
     @JvmField
     val width: Int,
-    @JvmField
-    val height: Int,
     @JvmField
     val usage: Int,
     @JvmField
@@ -20,7 +20,6 @@ class CubeShadowMap(
     val solid = CubeMapTarget(
         "$name (solid)",
         width,
-        height,
         true,
         GpuFormat.RGBA8_UNORM,
         usage
@@ -34,13 +33,19 @@ class CubeShadowMap(
     fun translucentOrNew() = translucent ?: CubeMapTarget(
         "$name (translucent)",
         width,
-        height,
         true,
         GpuFormat.RGBA8_UNORM,
         usage
     ).also {
         translucentCount++
         translucent = it
+    }
+
+    fun bind(pass: RenderPass, name: String, sampler: GpuSampler) {
+        pass.bindTexture(name, solid.depthTextureView!!, sampler)
+        val translucent = translucent ?: empty
+        pass.bindTexture("${name}TranslucentColor", translucent.colorTextureView!!, sampler)
+        pass.bindTexture("${name}TranslucentDepth", translucent.depthTextureView!!, sampler)
     }
 
     companion object {
@@ -52,7 +57,6 @@ class CubeShadowMap(
         @JvmField
         val empty = CubeMapTarget(
             "Empty point light shadow map",
-            RaytracedLight.TEXTURE_SIZE,
             RaytracedLight.TEXTURE_SIZE,
             true,
             GpuFormat.RGBA8_UNORM,

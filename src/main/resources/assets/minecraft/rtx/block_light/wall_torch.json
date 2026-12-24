@@ -10,25 +10,25 @@
         "matches": {
           "facing": "east"
         },
-        "value": [ 0.25, 0.8125, 0.5 ]
+        "value": [ 0.25, 0.9, 0.5 ]
       },
       {
         "matches": {
           "facing": "west"
         },
-        "value": [ 0.75, 0.8125, 0.5 ]
+        "value": [ 0.75, 0.9, 0.5 ]
       },
       {
         "matches": {
           "facing": "south"
         },
-        "value": [ 0.5, 0.8125, 0.25 ]
+        "value": [ 0.5, 0.9, 0.25 ]
       },
       {
         "matches": {
           "facing": "north"
         },
-        "value": [ 0.5, 0.8125, 0.75 ]
+        "value": [ 0.5, 0.9, 0.75 ]
       }
     ]
   }

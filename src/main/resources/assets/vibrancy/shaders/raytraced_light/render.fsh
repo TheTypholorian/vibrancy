@@ -20,10 +20,13 @@ layout(push_constant) uniform PC {
 uniform vec3 u_CameraPos;
 #endif
 
-uniform samplerCube u_ShadowTex;
-uniform samplerCube u_DynamicShadowTex;
-uniform samplerCube u_TranslucentColorTex;
-uniform samplerCube u_TranslucentDepthTex;
+uniform samplerCube u_ShadowMap;
+uniform samplerCube u_ShadowMapTranslucentColor;
+uniform samplerCube u_ShadowMapTranslucentDepth;
+
+#ifdef DYNAMIC
+uniform samplerCube u_DynamicShadowMap;
+#endif
 
 out vec4 fragColor;
 
@@ -43,11 +46,13 @@ void main() {
     float self = directionToDistance(alignedPosition);
 
     // branchless and discardless
-    color.a *= step(self, texture(u_ShadowTex, alignedPosition).r * u_LightRadius);
-    color.a *= step(self, texture(u_DynamicShadowTex, alignedPosition).r * u_LightRadius);
-
-    vec4 tint = mix(texture(u_TranslucentColorTex, alignedPosition), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, alignedPosition).r * u_LightRadius));
+    color.a *= step(self, texture(u_ShadowMap, alignedPosition).r * u_LightRadius);
+    vec4 tint = mix(texture(u_ShadowMapTranslucentColor, alignedPosition), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_ShadowMapTranslucentDepth, alignedPosition).r * u_LightRadius));
     color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
+
+    #ifdef DYNAMIC
+    color.a *= step(self, texture(u_DynamicShadowMap, alignedPosition).r * u_LightRadius);
+    #endif
 
     fragColor = vec4(color.rgb * color.a, 0);
 }

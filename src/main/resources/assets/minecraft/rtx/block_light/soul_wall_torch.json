@@ -1,35 +1,4 @@
 {
-  "type": "vibrancy:raytraced",
-  "color": [ 0.48, 1, 1 ],
-  "brightness": 0.6,
-  "radius": 16,
-  "offset": {
-    "default": [ 0.5, 0.5625, 0.5 ],
-    "entries": [
-      {
-        "matches": {
-          "facing": "east"
-        },
-        "value": [ 0.25, 0.8125, 0.5 ]
-      },
-      {
-        "matches": {
-          "facing": "west"
-        },
-        "value": [ 0.75, 0.8125, 0.5 ]
-      },
-      {
-        "matches": {
-          "facing": "south"
-        },
-        "value": [ 0.5, 0.8125, 0.25 ]
-      },
-      {
-        "matches": {
-          "facing": "north"
-        },
-        "value": [ 0.5, 0.8125, 0.75 ]
-      }
-    ]
-  }
+  "parent": "minecraft:wall_torch",
+  "color": "#74F1F5"
 }

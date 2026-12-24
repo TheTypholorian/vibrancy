@@ -147,7 +147,7 @@ open class SubtleLightSection(
         glBindTexture(GL_TEXTURE_3D, 0)
     }
 
-    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext): Boolean {
+    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext, translucent: Boolean /* TODO */): Boolean {
         context as DrawContextExt
 
         if (!section.isVisible(viewport)) {

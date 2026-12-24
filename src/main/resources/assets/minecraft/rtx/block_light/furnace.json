@@ -1,8 +1,6 @@
 {
-  "type": "vibrancy:raytraced",
+  "type": "vibrancy:subtle",
   "color": [ 1, 0.56, 0 ],
-  "radius": 4,
-  "offset": [ 0.5, 0.25, 0.5 ],
   "enabled": {
     "default": false,
     "entries": [

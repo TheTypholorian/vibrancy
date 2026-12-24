@@ -2,31 +2,31 @@
   "type": "vibrancy:subtle",
   "color": "#FFC459",
   "brightness": {
-    "default": 0.8,
+    "default": 1,
     "entries": [
       {
         "matches": {
           "candles": "4"
         },
-        "value": 0.6
+        "value": 1
       },
       {
         "matches": {
           "candles": "3"
         },
-        "value": 0.5
+        "value": 0.75
       },
       {
         "matches": {
           "candles": "2"
         },
-        "value": 0.4
+        "value": 0.5
       },
       {
         "matches": {
           "candles": "1"
         },
-        "value": 0.3
+        "value": 0.25
       }
     ]
   },

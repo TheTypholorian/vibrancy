@@ -173,8 +173,9 @@ object Vibrancy : ClientModInitializer {
 
     @JvmStatic
     fun onSectionAdded(section: RenderSection) {
-        sectionsChangedThisFrame++
-        allBlockLightStorages().forEach { it.onSectionChanged(section) }
+        if (!section.isInvisible) {
+            onSectionChanged(section)
+        }
     }
 
     @JvmStatic
@@ -187,8 +188,6 @@ object Vibrancy : ClientModInitializer {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
             drawCallsThisFrame = 0
-        }
-        LevelRenderEvents.END_EXTRACTION.register {
             EntityBuffer.clear()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
             allBlockLightStorages().forEach { it.collectDynamic(viewport) }
@@ -202,8 +201,17 @@ object Vibrancy : ClientModInitializer {
             val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
 
-            allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext) }
-            //SkyLight.render(camera, target)
+            allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, false) }
+            //SkyLight.render(camera, target, false)
+        }
+        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
+            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
+            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+            val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+            allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, true) }
+            //SkyLight.render(camera, target, true)
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()

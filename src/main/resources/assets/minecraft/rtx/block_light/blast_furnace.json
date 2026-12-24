@@ -1,17 +1,4 @@
 {
-  "type": "vibrancy:raytraced",
-  "color": [ 0.92, 0.52, 0.03 ],
-  "radius": 4,
-  "offset": [ 0.5, 0.5, 0.5 ],
-  "enabled": {
-    "default": false,
-    "entries": [
-      {
-        "matches": {
-          "lit": "true"
-        },
-        "value": true
-      }
-    ]
-  }
+  "parent": "minecraft:furnace",
+  "color": "#F0A242"
 }

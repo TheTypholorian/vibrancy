@@ -1,32 +1,32 @@
 {
   "type": "vibrancy:subtle",
-  "color": [ 0.84, 1, 0.84 ],
+  "color": "#D8FFD6",
   "brightness": {
-    "default": 0.8,
+    "default": 1,
     "entries": [
       {
         "matches": {
           "pickles": "4"
         },
-        "value": 0.8
+        "value": 1
       },
       {
         "matches": {
           "pickles": "3"
         },
-        "value": 0.6
+        "value": 0.75
       },
       {
         "matches": {
           "pickles": "2"
         },
-        "value": 0.4
+        "value": 0.5
       },
       {
         "matches": {
           "pickles": "1"
         },
-        "value": 0.2
+        "value": 0.25
       }
     ]
   }

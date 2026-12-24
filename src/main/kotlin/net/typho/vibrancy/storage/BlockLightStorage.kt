@@ -105,7 +105,7 @@ class BlockLightStorage(
                             }
                         }
 
-                        for ((pos, state) in lights) {
+                        for ([pos, state] in lights) {
                             val oldLight = old[pos]
 
                             this.raytracedLights[pos] = if (oldLight?.state == state) {
@@ -133,9 +133,9 @@ class BlockLightStorage(
             old.forEach { [pos, light] -> light.close() }
         }
 
-        val rangeX = (section.originX - RaytracedLight.MAX_LIGHT_RADIUS)..(section.originX + 16 + RaytracedLight.MAX_LIGHT_RADIUS)
-        val rangeY = (section.originY - RaytracedLight.MAX_LIGHT_RADIUS)..(section.originY + 16 + RaytracedLight.MAX_LIGHT_RADIUS)
-        val rangeZ = (section.originZ - RaytracedLight.MAX_LIGHT_RADIUS)..(section.originZ + 16 + RaytracedLight.MAX_LIGHT_RADIUS)
+        val rangeX = (section.originX - RaytracedLight.MAX_LIGHT_RADIUS) until (section.originX + 16 + RaytracedLight.MAX_LIGHT_RADIUS)
+        val rangeY = (section.originY - RaytracedLight.MAX_LIGHT_RADIUS) until (section.originY + 16 + RaytracedLight.MAX_LIGHT_RADIUS)
+        val rangeZ = (section.originZ - RaytracedLight.MAX_LIGHT_RADIUS) until (section.originZ + 16 + RaytracedLight.MAX_LIGHT_RADIUS)
 
         raytracedLights.values.forEach { light ->
             if (light.pos.x in rangeX && light.pos.y in rangeY && light.pos.z in rangeZ) {
@@ -162,7 +162,7 @@ class BlockLightStorage(
 
     fun isSectionInBounds(x: Int, y: Int, z: Int) = x in (region.chunkX until region.chunkX + RenderRegion.REGION_WIDTH) && y in (region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT) && z in (region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH)
 
-    fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, context: DrawContext) {
+    fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, context: DrawContext, translucent: Boolean) {
         lightsRendered = 0
         lightsCollected = 0
         lightsUpdated = 0
@@ -220,48 +220,60 @@ class BlockLightStorage(
         }
 
         if (raytracedLights.isNotEmpty()) {
-            RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                { "Render raytraced lights" },
-                target.colorTextureView!!,
-                Optional.empty(),
-                target.depthTextureView!!,
-                OptionalDouble.empty()
-            ).use { pass ->
-                pass.setPipeline(VibrancyRenderPipelines.raytracedLight)
-                context.setContext(pass, VibrancyRenderPipelines.raytracedLight)
-                pass.bindTexture(
-                    "u_BlockTex",
-                    @Suppress("DEPRECATION")
-                    Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
-                    RenderSystem.getSamplerCache().getSampler(
-                        AddressMode.CLAMP_TO_EDGE,
-                        AddressMode.CLAMP_TO_EDGE,
-                        FilterMode.NEAREST,
-                        FilterMode.NEAREST,
-                        true
-                    )
-                )
-                pass.bindTexture(
-                    "u_MaterialTex",
-                    Minecraft.getInstance().textureManager.getTexture(Vibrancy.materialAtlasLocation).textureView,
-                    RenderSystem.getSamplerCache().getSampler(
-                        AddressMode.CLAMP_TO_EDGE,
-                        AddressMode.CLAMP_TO_EDGE,
-                        FilterMode.NEAREST,
-                        FilterMode.NEAREST,
-                        true
-                    )
-                )
-                pass.setUniform(
-                    "u_Globals",
-                    (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
-                        .`vibrancy$uniformBufferManager`()
-                        .uniformBuffer
-                )
+            @Suppress("DEPRECATION")
+            val blockTex = Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView
+            val materialTex = Minecraft.getInstance().textureManager.getTexture(Vibrancy.materialAtlasLocation).textureView
+            val sampler = RenderSystem.getSamplerCache().getSampler(
+                AddressMode.CLAMP_TO_EDGE,
+                AddressMode.CLAMP_TO_EDGE,
+                FilterMode.NEAREST,
+                FilterMode.NEAREST,
+                true
+            )
+            val globals = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
+                .`vibrancy$uniformBufferManager`()
+                .uniformBuffer
 
-                raytracedLights.values.forEach {
-                    if (it.render(pass, camera, viewport, context)) {
-                        lightsRendered++
+            if (raytracedLights.values.any { it.dynamic.isNotEmpty() }) {
+                RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    { "Render raytraced lights" },
+                    target.colorTextureView!!,
+                    Optional.empty(),
+                    target.depthTextureView!!,
+                    OptionalDouble.empty()
+                ).use { pass ->
+                    pass.setPipeline(VibrancyRenderPipelines.raytracedLight)
+                    context.setContext(pass, VibrancyRenderPipelines.raytracedLight)
+                    pass.bindTexture("u_BlockTex", blockTex, sampler)
+                    pass.bindTexture("u_MaterialTex", materialTex, sampler)
+                    pass.setUniform("u_Globals", globals)
+
+                    raytracedLights.values.forEach {
+                        if (it.dynamic.isNotEmpty() && it.render(pass, camera, viewport, context, translucent)) {
+                            lightsRendered++
+                        }
+                    }
+                }
+            }
+
+            if (raytracedLights.values.any { it.dynamic.isEmpty() }) {
+                RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    { "Render raytraced lights (no dynamic)" },
+                    target.colorTextureView!!,
+                    Optional.empty(),
+                    target.depthTextureView!!,
+                    OptionalDouble.empty()
+                ).use { pass ->
+                    pass.setPipeline(VibrancyRenderPipelines.raytracedLightNoDynamic)
+                    context.setContext(pass, VibrancyRenderPipelines.raytracedLightNoDynamic)
+                    pass.bindTexture("u_BlockTex", blockTex, sampler)
+                    pass.bindTexture("u_MaterialTex", materialTex, sampler)
+                    pass.setUniform("u_Globals", globals)
+
+                    raytracedLights.values.forEach {
+                        if (it.dynamic.isEmpty() && it.render(pass, camera, viewport, context, translucent)) {
+                            lightsRendered++
+                        }
                     }
                 }
             }
@@ -333,7 +345,7 @@ class BlockLightStorage(
                 )
 
                 subtleLights.values.forEach {
-                    if (it.render(pass, camera, viewport, context)) {
+                    if (it.render(pass, camera, viewport, context, translucent)) {
                         subtleLightsRendered++
                     }
                 }
@@ -348,7 +360,7 @@ class BlockLightStorage(
     }
 
     fun renderDynamic(camera: CameraTransform, target: RenderTarget, context: DrawContext) {
-        if (raytracedLights.isNotEmpty()) {
+        if (raytracedLights.values.any { it.dynamic.isNotEmpty() }) {
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 { "Render raytraced lights on entities" },
                 target.colorTextureView!!,

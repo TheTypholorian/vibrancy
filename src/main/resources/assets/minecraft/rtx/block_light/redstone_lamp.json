@@ -1,8 +1,6 @@
 {
-  "type": "vibrancy:raytraced",
-  "color": [ 0.94, 0.74, 0.45 ],
-  "brightness": 0.6,
-  "radius": 16,
+  "type": "vibrancy:subtle",
+  "color": "#F2BD74",
   "enabled": {
     "default": true,
     "entries": [

@@ -1,6 +1,6 @@
 {
   "type": "vibrancy:subtle",
-  "color": [ 0.92, 0.53, 0.19 ],
+  "color": "#EA8730",
   "brightness": 1,
   "enabled": {
     "default": false,

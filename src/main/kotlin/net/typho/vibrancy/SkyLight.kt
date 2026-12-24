@@ -35,7 +35,6 @@ object SkyLight {
     @JvmField
     val shadowMap = CubeShadowMap( // TODO
         TEXTURE_SIZE,
-        TEXTURE_SIZE,
         GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
         "Sky light shadow map"
     )

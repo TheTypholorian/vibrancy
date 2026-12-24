@@ -80,8 +80,8 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         checkCount("Block lights", RaytracedLight.count, numBlockLights)
         checkCount("Block light batches", RaytracedLight.BatchGroup.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.batches.size } })
-        checkCount("Shadow maps", CubeShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } }/* + SkyLight.NUM_SHADOW_MAPS*/)
-        checkCount("Translucent shadow map textures", CubeShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } }/* + (if (SkyLight.shadowMap.translucent == null) 0 else 1)*/)
+        checkCount("Cube shadow maps", CubeShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } }/* + SkyLight.NUM_SHADOW_MAPS*/)
+        checkCount("Translucent Cube shadow map textures", CubeShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } }/* + (if (SkyLight.shadowMap.translucent == null) 0 else 1)*/)
     }
 
     @JvmStatic

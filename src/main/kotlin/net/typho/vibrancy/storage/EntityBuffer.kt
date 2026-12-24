@@ -74,7 +74,7 @@ object EntityBuffer {
         Minecraft.getInstance().font,
         Minecraft.getInstance().gameRenderer.gameRenderState()
     )
-    private var currentDraw: MutableMap<Identifier, MutableList<DrawRange>>? = null
+    private var currentDraw: MutableMap<TextureKey, MutableList<DrawRange>>? = null
 
     private val entities = mutableMapOf<Entity, Instance?>()
     private val blockEntities = mutableMapOf<BlockPos, Instance?>()
@@ -98,8 +98,8 @@ object EntityBuffer {
         override fun appendDraw(
             format: VertexFormat,
             primitiveTopology: PrimitiveTopology
-        ): TexturedDraw {
-            return TexturedDraw(format, primitiveTopology, null)
+        ): Draw {
+            return Draw(format, primitiveTopology, null)
         }
 
         override fun appendDraw(
@@ -111,12 +111,15 @@ object EntityBuffer {
         fun appendDraw(
             format: VertexFormat,
             primitiveTopology: PrimitiveTopology,
-            texture: Identifier?
-        ) = TexturedDraw(format, primitiveTopology, texture)
+            texture: Identifier,
+            translucent: Boolean
+        ) = TexturedDraw(format, primitiveTopology, texture, translucent)
 
-        fun appendDraw(
-            renderType: RenderType
-        ) = appendDraw(renderType.format(), renderType.primitiveTopology(), getTexture(renderType)?.location)
+        fun appendDraw(renderType: RenderType): Draw {
+            val texture = getTexture(renderType) ?: return appendDraw(renderType.format(), renderType.primitiveTopology())
+
+            return appendDraw(renderType.format(), renderType.primitiveTopology(), texture.location, renderType.hasBlending())
+        }
 
         override fun getVertexBuilder(draw: Draw): VertexConsumer {
             if (draw !is TexturedDraw) {
@@ -124,7 +127,7 @@ object EntityBuffer {
             }
 
             val texture = draw.texture ?: return NoOpVertexConsumer
-            return getBuffer(draw.format, draw.primitiveTopology, texture)
+            return getBuffer(draw.format, draw.primitiveTopology, TextureKey(texture, draw.translucent))
         }
 
         override fun upload() {
@@ -148,7 +151,9 @@ object EntityBuffer {
         format: VertexFormat,
         primitiveTopology: PrimitiveTopology,
         @JvmField
-        val texture: Identifier?
+        val texture: Identifier?,
+        @JvmField
+        val translucent: Boolean
     ) : StagedVertexBuffer.Draw(format, primitiveTopology, null)
 
     private fun ensureCapacity(bytes: Int) {
@@ -362,10 +367,17 @@ object EntityBuffer {
         override fun setOverlay(packedOverlayCoords: Int) = this
     }
 
+    data class TextureKey(
+        @JvmField
+        val location: Identifier,
+        @JvmField
+        val translucent: Boolean
+    )
+
     data class Instance(
         // keys are texture IDs
         @JvmField
-        val ranges: Map<Identifier, List<DrawRange>>,
+        val ranges: Map<TextureKey, List<DrawRange>>,
         @JvmField
         val isVisible: Boolean
     )
@@ -373,7 +385,7 @@ object EntityBuffer {
     data class Baked(
         // keys are texture IDs
         @JvmField
-        val batches: Map<Identifier, MultiDrawBatch>
+        val batches: Map<TextureKey, MultiDrawBatch>
     ) : AutoCloseable {
         override fun close() {
             batches.values.forEach { it.delete() }
@@ -386,7 +398,7 @@ object EntityBuffer {
             throw IllegalStateException("Must end the current draw before starting a new one")
         }
 
-        val draw = mutableMapOf<Identifier, MutableList<DrawRange>>().also { currentDraw = it }
+        val draw = mutableMapOf<TextureKey, MutableList<DrawRange>>().also { currentDraw = it }
 
         val poseStack = PoseStack()
         renderer(poseStack, storage)
@@ -499,7 +511,7 @@ object EntityBuffer {
 
     @JvmStatic
     fun List<Instance>.bake(): Baked {
-        val batches = mutableMapOf<Identifier, MutableList<DrawRange>>()
+        val batches = mutableMapOf<TextureKey, MutableList<DrawRange>>()
         forEach { it.ranges.forEach { [texture, ranges] -> batches.computeIfAbsent(texture) { mutableListOf() }.addAll(ranges) } }
         return Baked(
             batches.mapValues { [texture, ranges] ->
@@ -522,7 +534,7 @@ object EntityBuffer {
         return textures.values.singleOrNull() ?: textures["Sampler0"]
     }
 
-    fun getBuffer(format: VertexFormat, topology: PrimitiveTopology, texture: Identifier): VertexConsumer {
+    fun getBuffer(format: VertexFormat, topology: PrimitiveTopology, texture: TextureKey): VertexConsumer {
         if (topology != PrimitiveTopology.QUADS) {
             return NoOpVertexConsumer
         }

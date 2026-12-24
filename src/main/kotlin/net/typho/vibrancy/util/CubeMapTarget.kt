@@ -10,7 +10,6 @@ import net.typho.vibrancy.ThreadLocals
 open class CubeMapTarget(
     label: String?,
     width: Int,
-    height: Int,
     useDepth: Boolean,
     colorFormat: GpuFormat,
     @JvmField
@@ -22,7 +21,7 @@ open class CubeMapTarget(
         protected set
 
     init {
-        resize(width, height)
+        resize(width, width)
     }
 
     override fun destroyBuffers() {

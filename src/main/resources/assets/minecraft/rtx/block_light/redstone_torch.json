@@ -1,6 +1,6 @@
 {
   "type": "vibrancy:subtle",
-  "color": [ 1, 0, 0 ],
+  "color": "#BD2008",
   "enabled": {
     "default": false,
     "entries": [
