@@ -110,26 +110,12 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         if (light.animatedTextures.isNotEmpty()) {
                             add(line("- ${light.animatedTextures.size} animated texture(s)"))
                         }
-
-                        add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.colorTextureView!!, 144))
-                        add(ShadowMapTooltipComponent(light.shadowMap.solid.depthTextureView!!, 144))
-
-                        add(line(if (light.shadowMap.translucent == null) "No translucent" else "Has translucent"))
-
-                        add(line(Component.literal("Press ").append(Vibrancy.debugReloadSelectedLight.translatedKeyMessage).append(" to force reload this light")))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
                     DefaultTooltipPositioner.INSTANCE,
                     null
                 )
-
-                // TODO this buffers input
-                while (Vibrancy.debugReloadSelectedLight.consumeClick()) {
-                    light.collectDirty = true
-                    light.updateDirty = true
-                }
             }
         }/* else if (SkyLight.isRendered) {
             val lookAngle = Minecraft.getInstance().cameraEntity?.lookAngle?.toVector3f()

@@ -49,6 +49,7 @@
     "extension.ShaderTypeMixin",
     "extension.VulkanBackendMixin",
     "extension.VulkanBindGroupLayoutMixin",
+    "extension.VulkanCommandEncoderAccessor",
     "extension.VulkanCommandEncoderMixin",
     "extension.VulkanDeviceMixin",
     "extension.VulkanGpuTextureViewMixin",
@@ -60,7 +61,6 @@
     "render.GpuDeviceAccessor",
     "render.LightmapRenderStateExtractorMixin",
     "render.RenderPassAccessor",
-    "render.RenderPipelinesMixin",
     "render.SpriteContentsMixin",
     "render.TextureManagerAccessor"
   ],

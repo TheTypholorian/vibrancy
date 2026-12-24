@@ -134,7 +134,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
                 int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
 
                 if (mask != 0) {
-                    DefaultChunkRendererAccessor.vibrancy$addSharedIndexedDrawCommands(vibrancy$skyLightShadowBatch, pMeshData, mask);
+                    Vibrancy.addDrawCommands(vibrancy$skyLightShadowBatch, pMeshData, mask);
                 }
             }
         }
@@ -179,7 +179,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
                 }
 
                 if (mask != 0) {
-                    DefaultChunkRendererAccessor.vibrancy$addSharedIndexedDrawCommands(vibrancy$skyLightBatch, pMeshData, mask);
+                    Vibrancy.addDrawCommands(vibrancy$skyLightBatch, pMeshData, mask);
                 }
             }
         }

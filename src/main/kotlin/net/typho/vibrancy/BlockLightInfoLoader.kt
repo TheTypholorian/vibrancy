@@ -25,34 +25,35 @@ object BlockLightInfoLoader : ResourceManagerReloadListener {
         val files = mutableMapOf<Identifier, JsonObject>()
         val resources = lister.listMatchingResourceStacks(manager)
 
-        fun JsonObject.mergeFrom(other: JsonObject) {
+        fun JsonObject.mergeFrom(other: JsonObject): JsonObject {
             for ((key, value) in other.asMap()) {
                 when (value) {
                     is JsonObject -> {
-                        val current = get(key) as JsonObject? ?: JsonObject().also { add(key, it) }
+                        val current = get(key) as? JsonObject? ?: JsonObject().also { add(key, it) }
                         current.mergeFrom(value)
                     }
                     else -> add(key, value)
                 }
             }
+
+            return this
         }
 
         fun loadFile(id: Identifier, stack: List<Resource>): JsonObject {
             files[id]?.let { return it }
 
-            val jsons = stack.map { it.open().use { JsonParser.parseReader(it.reader()) as JsonObject } }
+            val jsons = stack.map {
+                val json = it.open().use { JsonParser.parseReader(it.reader()) as JsonObject }
 
-            for (json in jsons) {
                 json.remove("parent")?.asString?.let { parent ->
                     val parentId = Identifier.parse(parent)
                     val parentStack = resources[lister.idToFile(parentId)] ?: throw NullPointerException("Block light parent $parentId does not exist (requested by $id)")
-                    json.mergeFrom(loadFile(parentId, parentStack).deepCopy())
-                }
+                    loadFile(parentId, parentStack).deepCopy().mergeFrom(json)
+                } ?: json
             }
 
             return jsons.fold(JsonObject()) { accum, json ->
                 accum.mergeFrom(json)
-                accum
             }.also { files[id] = it }
         }
 

@@ -1,9 +1,11 @@
 package net.typho.vibrancy.storage
 
+import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
+import net.caffeinemc.mods.sodium.client.gpu.device.backend.DrawBackend
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
@@ -19,7 +21,9 @@ import net.minecraft.world.level.block.state.BlockState
 import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.VibrancyRenderPipelines
+import net.typho.vibrancy.ext.DrawContextExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
+import net.typho.vibrancy.storage.EntityBuffer.maxElementCount
 import org.joml.Vector3i
 import java.util.*
 
@@ -114,7 +118,7 @@ class BlockLightStorage(
                             } else RaytracedLight(pos, state)
                         }
 
-                        // TODO neighbors
+                        // TODO check neighbors
                         if (chunkSection.maybeHas { BlockLightType.Subtle.registry.containsKey(it) }) {
                             val light = subtleLights[section.position]
 
@@ -123,7 +127,11 @@ class BlockLightStorage(
                                     light.section = section
                                 }
                             } else {
-                                subtleLights[section.position] = SubtleLightSection(section)
+                                subtleLights[section.position] = when (DrawBackend.BACKEND) {
+                                    DrawBackend.OPENGL -> GlSubtleLightSection(section)
+                                    DrawBackend.VK_MULTIDRAW, DrawBackend.VK_INDIRECT -> VkSubtleLightSection(section)
+                                    else -> throw IllegalStateException()
+                                }
                             }
                         }
                     }
@@ -163,6 +171,8 @@ class BlockLightStorage(
     fun isSectionInBounds(x: Int, y: Int, z: Int) = x in (region.chunkX until region.chunkX + RenderRegion.REGION_WIDTH) && y in (region.chunkY until region.chunkY + RenderRegion.REGION_HEIGHT) && z in (region.chunkZ until region.chunkZ + RenderRegion.REGION_LENGTH)
 
     fun render(camera: CameraTransform, target: RenderTarget, viewport: Viewport, context: DrawContext, translucent: Boolean) {
+        context as DrawContextExt
+
         lightsRendered = 0
         lightsCollected = 0
         lightsUpdated = 0
@@ -233,10 +243,12 @@ class BlockLightStorage(
             val globals = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
                 .`vibrancy$uniformBufferManager`()
                 .uniformBuffer
+            val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+            val indexBuffer = sequentialBuffer.getBuffer(raytracedLights.values.maxOf { it.batches.values.maxOfOrNull { (if (translucent) it.translucent else it.solid)?.maxElementCount ?: 0 } ?: 0 })
 
             if (raytracedLights.values.any { it.dynamic.isNotEmpty() }) {
                 RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    { "Render raytraced lights" },
+                    { "Raytraced lights" },
                     target.colorTextureView!!,
                     Optional.empty(),
                     target.depthTextureView!!,
@@ -247,6 +259,7 @@ class BlockLightStorage(
                     pass.bindTexture("u_BlockTex", blockTex, sampler)
                     pass.bindTexture("u_MaterialTex", materialTex, sampler)
                     pass.setUniform("u_Globals", globals)
+                    pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                     raytracedLights.values.forEach {
                         if (it.dynamic.isNotEmpty() && it.render(pass, camera, viewport, context, translucent)) {
@@ -258,7 +271,7 @@ class BlockLightStorage(
 
             if (raytracedLights.values.any { it.dynamic.isEmpty() }) {
                 RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                    { "Render raytraced lights (no dynamic)" },
+                    { "Raytraced lights (no dynamic)" },
                     target.colorTextureView!!,
                     Optional.empty(),
                     target.depthTextureView!!,
@@ -269,6 +282,7 @@ class BlockLightStorage(
                     pass.bindTexture("u_BlockTex", blockTex, sampler)
                     pass.bindTexture("u_MaterialTex", materialTex, sampler)
                     pass.setUniform("u_Globals", globals)
+                    pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                     raytracedLights.values.forEach {
                         if (it.dynamic.isEmpty() && it.render(pass, camera, viewport, context, translucent)) {
@@ -277,47 +291,14 @@ class BlockLightStorage(
                     }
                 }
             }
-
-            // TODO
-            /*
-            if (Minecraft.getInstance().debugEntries.isCurrentlyEnabled(Vibrancy.debugInfo)) {
-                val buffers = Minecraft.getInstance().renderBuffers().bufferSource()
-                val buffer = buffers.getBuffer(Vibrancy.debugLinesRenderType)
-                val stack = PoseStack()
-
-                raytracedLights.values.forEach {
-                    ShapeRenderer.renderShape(
-                        stack,
-                        buffer,
-                        Shapes.block(),
-                        it.pos.x - camera.x,
-                        it.pos.y - camera.y,
-                        it.pos.z - camera.z,
-                        if (it.isCulled(viewport)) {
-                            if (it.shadowMap.translucent == null) {
-                                0xFFFF0000.toInt()
-                            } else {
-                                0xFFFF00FF.toInt()
-                            }
-                        } else {
-                            if (it.shadowMap.translucent == null) {
-                                0xFF00FF00.toInt()
-                            } else {
-                                0xFF00FFFF.toInt()
-                            }
-                        },
-                        5f
-                    )
-                }
-
-                buffers.endLastBatch()
-            }
-             */
         }
 
         if (subtleLights.isNotEmpty()) {
+            val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+            val indexBuffer = sequentialBuffer.getBuffer(subtleLights.values.maxOf { (if (translucent) it.translucentBatch else it.solidBatch).maxElementCount })
+
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                { "Render subtle lights" },
+                { "Subtle lights" },
                 target.colorTextureView!!,
                 Optional.empty(),
                 target.depthTextureView!!,
@@ -343,9 +324,17 @@ class BlockLightStorage(
                         .`vibrancy$uniformBufferManager`()
                         .uniformBuffer
                 )
+                pass.setVertexBuffer(0, region.resources.geometryBuffer.slice())
+                pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
+                context.`vibrancy$world`(
+                    0,
+                    (region.originX - camera.intX) - camera.fracX,
+                    (region.originY - camera.intY) - camera.fracY,
+                    (region.originZ - camera.intZ) - camera.fracZ
+                )
 
                 subtleLights.values.forEach {
-                    if (it.render(pass, camera, viewport, context, translucent)) {
+                    if (it.render(pass, viewport, context, translucent)) {
                         subtleLightsRendered++
                     }
                 }
@@ -361,8 +350,11 @@ class BlockLightStorage(
 
     fun renderDynamic(camera: CameraTransform, target: RenderTarget, context: DrawContext) {
         if (raytracedLights.values.any { it.dynamic.isNotEmpty() }) {
+            val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+            val indexBuffer = sequentialBuffer.getBuffer(raytracedLights.values.maxOf { it.dynamic.maxElementCount }) // TODO
+
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                { "Render raytraced lights on entities" },
+                { "Raytraced lights on entities" },
                 target.colorTextureView!!,
                 Optional.empty(),
                 target.depthTextureView!!,
@@ -376,6 +368,7 @@ class BlockLightStorage(
                         .uniformBuffer
                 )
                 context.setContext(pass, VibrancyRenderPipelines.raytracedLightDynamic)
+                pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                 raytracedLights.values.forEach {
                     it.renderDynamic(pass, camera, context)

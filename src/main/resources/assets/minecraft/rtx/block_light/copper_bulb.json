@@ -1,7 +1,6 @@
 {
   "type": "vibrancy:raytraced",
   "color": "#F6C86D",
-  "radius": 16,
   "enabled": {
     "default": true,
     "entries": [

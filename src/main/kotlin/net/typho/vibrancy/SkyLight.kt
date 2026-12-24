@@ -9,7 +9,6 @@ import com.mojang.blaze3d.textures.GpuTexture
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.minecraft.client.Minecraft
@@ -55,7 +54,7 @@ object SkyLight {
         target: RenderTarget,
         indexedTessellation: Boolean,
         name: String,
-        vararg passes: TerrainRenderPass
+        passes: List<TerrainRenderPass>
     ) {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Update sky light $name shadow map" },
@@ -205,12 +204,12 @@ object SkyLight {
         visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
+        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", Vibrancy.solidPasses)
         val translucent = shadowMap.translucentOrNew()
-        updateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", DefaultTerrainRenderPasses.TRANSLUCENT)
+        updateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", Vibrancy.translucentPasses)
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            { "Render sky light" },
+            { "Sky light" },
             target.colorTextureView!!,
             Optional.empty(),
             target.depthTextureView!!,

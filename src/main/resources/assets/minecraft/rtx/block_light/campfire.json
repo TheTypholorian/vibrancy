@@ -1,7 +1,6 @@
 {
   "type": "vibrancy:raytraced",
   "color": "#EFCD56",
-  "radius": 16,
   "offset": [ 0.5, 0.5625, 0.5 ],
   "enabled": {
     "default": true,

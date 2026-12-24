@@ -38,7 +38,7 @@ import org.lwjgl.system.MemoryUtil
 import java.util.function.Supplier
 import kotlin.math.sqrt
 
-object EntityBuffer {
+object EntityBuffer : AutoCloseable {
     const val POSITION_OFFSET = 0
     const val POSITION_SIZE = 3 * Float.SIZE_BYTES
 
@@ -89,6 +89,11 @@ object EntityBuffer {
     fun get(): GpuBuffer {
         vertexBufferMap = null
         return vertexBuffer
+    }
+
+    override fun close() {
+        vertexBufferMap = null
+        vertexBuffer.close()
     }
 
     class Staged private constructor(
@@ -508,6 +513,14 @@ object EntityBuffer {
             }
         }
     }
+
+    @JvmStatic
+    val List<Instance>.maxElementCount: Int
+        get() {
+            val batches = mutableMapOf<TextureKey, MutableList<DrawRange>>()
+            forEach { it.ranges.forEach { [texture, ranges] -> batches.computeIfAbsent(texture) { mutableListOf() }.addAll(ranges) } }
+            return batches.values.maxOf { it.maxOfOrNull { it.vertexCount / 4 * 6 } ?: 0 }
+        }
 
     @JvmStatic
     fun List<Instance>.bake(): Baked {

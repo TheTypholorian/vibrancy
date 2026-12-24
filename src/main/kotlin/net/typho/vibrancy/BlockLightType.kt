@@ -119,8 +119,7 @@ interface BlockLightType {
 
                 for (state in block.value().stateDefinition.possibleStates) {
                     if (enabled(state)) {
-                        // TODO
-                        //registry[state] = Info(ARGB.multiply(color(state), ARGB.gray(brightness(state))))
+                        registry[state] = Info(ARGB.multiply(color(state), ARGB.gray(brightness(state))))
                     }
                 }
 

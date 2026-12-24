@@ -19,7 +19,6 @@ import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
@@ -36,7 +35,6 @@ import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.VibrancyRenderPipelines
 import net.typho.vibrancy.ext.DrawContextExt
 import net.typho.vibrancy.ext.SpriteContentsExt
-import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.storage.EntityBuffer.bake
@@ -76,7 +74,7 @@ open class RaytracedLight(
     @JvmField
     var collectDirty = true
     @JvmField
-    var updateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
+    var updateDirty = true
 
     @JvmField
     val shadowMap = CubeShadowMap(
@@ -192,7 +190,7 @@ open class RaytracedLight(
 
         animatedTextures = textures.values
 
-        fun createBatch(region: RenderRegion, sections: List<RenderSection>, vararg passes: TerrainRenderPass): MultiDrawBatch? {
+        fun createBatch(region: RenderRegion, sections: List<RenderSection>, passes: List<TerrainRenderPass>): MultiDrawBatch? {
             var batch: MultiDrawBatch? = null
             val capacity = sections.size * passes.size * ModelQuadFacing.COUNT
 
@@ -218,7 +216,7 @@ open class RaytracedLight(
                                 throw BufferOverflowException()
                             }
 
-                            DefaultChunkRendererAccessor.`vibrancy$addSharedIndexedDrawCommands`(batch, pMeshData, mask)
+                            Vibrancy.addDrawCommands(batch, pMeshData, mask)
                         }
                     }
                 }
@@ -232,8 +230,8 @@ open class RaytracedLight(
 
         sections.forEach { [region, sections] ->
             batches[region] = BatchGroup(
-                createBatch(region, sections, DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT),
-                createBatch(region, sections, DefaultTerrainRenderPasses.TRANSLUCENT)
+                createBatch(region, sections, Vibrancy.solidPasses),
+                createBatch(region, sections, Vibrancy.translucentPasses)
             )
         }
     }
@@ -295,6 +293,8 @@ open class RaytracedLight(
             )
 
             val dynamic = dynamic.bake()
+            val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+            val indexBuffer = sequentialBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount })
 
             updateShadowMap(VibrancyRenderPipelines.raytracedLightDynamicShadowMap, dynamicShadowMap, "dynamic", context) { pass ->
                 context.`vibrancy$camera`(
@@ -304,9 +304,8 @@ open class RaytracedLight(
                     (camera.intZ - pos.z) + camera.fracZ
                 )
 
-                val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
                 pass.setVertexBuffer(0, EntityBuffer.get().slice())
-                pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
+                pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                 for ([texture, batch] in dynamic.batches) {
                     pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture.location).textureView, materialSampler)
@@ -323,14 +322,16 @@ open class RaytracedLight(
 
         if (batches.isNotEmpty()) {
             if (batches.any { it.value.solid != null }) {
+                val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+                val indexBuffer = sequentialBuffer.getBuffer(batches.values.maxOf { it.solid?.maxElementCount ?: 0 })
+
                 updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.solid, "solid", context) { pass ->
                     for ([region, group] in batches) {
                         val batch = group.solid ?: continue
                         val resources = region.resources ?: continue
 
-                        val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
                         pass.setVertexBuffer(0, resources.geometryBuffer.slice())
-                        pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
+                        pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                         context.`vibrancy$region`(
                             0,
@@ -346,14 +347,16 @@ open class RaytracedLight(
             }
 
             if (batches.any { it.value.translucent != null }) {
+                val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+                val indexBuffer = sequentialBuffer.getBuffer(batches.values.maxOf { it.translucent?.maxElementCount ?: 0 })
+
                 updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.translucentOrNew(), "translucent", context) { pass ->
                     for ([region, group] in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue
 
-                        val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
                         pass.setVertexBuffer(0, resources.geometryBuffer.slice())
-                        pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
+                        pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                         context.`vibrancy$region`(
                             0,
@@ -408,9 +411,7 @@ open class RaytracedLight(
             val batch = (if (translucent) group.translucent else group.solid) ?: continue
             val resources = region.resources ?: continue
 
-            val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
             pass.setVertexBuffer(0, resources.geometryBuffer.slice())
-            pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
 
             context.`vibrancy$worldRegion`(
                 16,
@@ -487,9 +488,7 @@ open class RaytracedLight(
         )
         pass.setUniform("u_LightInfo", infoBuffer)
 
-        val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
         pass.setVertexBuffer(0, EntityBuffer.get().slice())
-        pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
 
         for ([texture, batch] in dynamic.batches) {
             pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture.location).textureView, materialSampler)

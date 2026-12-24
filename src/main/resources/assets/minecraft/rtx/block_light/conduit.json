@@ -1,5 +1,5 @@
 {
   "type": "vibrancy:raytraced",
   "color": "#1DC2D1",
-  "radius": 16
+  "brightness": 0.5
 }

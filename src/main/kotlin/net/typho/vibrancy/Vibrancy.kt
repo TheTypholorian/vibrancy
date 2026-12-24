@@ -1,10 +1,10 @@
 package net.typho.vibrancy
 
 import com.mojang.blaze3d.GpuFormat
-import com.mojang.blaze3d.platform.InputConstants
 import com.mojang.blaze3d.platform.NativeImage
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
+import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
@@ -13,11 +13,10 @@ import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
-import net.minecraft.client.KeyMapping
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.texture.AbstractTexture
@@ -32,11 +31,15 @@ import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
 import net.typho.vibrancy.mixin.atlas.AnimatedTextureAccessor
 import net.typho.vibrancy.mixin.atlas.SpriteContentsAccessor
+import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.EntityBuffer
 import net.typho.vibrancy.storage.RaytracedLight
+import net.typho.vibrancy.util.CubeShadowMap
+import org.lwjgl.system.MemoryUtil.memGetInt
+import org.lwjgl.system.MemoryUtil.memPutInt
 
 object Vibrancy : ClientModInitializer {
     const val MOD_ID = "vibrancy"
@@ -70,18 +73,14 @@ object Vibrancy : ClientModInitializer {
             }
         })
     }
-    @JvmField
-    val debugReloadSelectedLight = KeyMappingHelper.registerKeyMapping(KeyMapping(
-        "key.vibrancy.debug.reload_selected_light",
-        InputConstants.KEY_F8,
-        KeyMapping.Category.DEBUG
-    ))
 
     @JvmField
     val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
 
     @JvmField
     val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
+    @JvmField
+    val translucentPasses = listOf(DefaultTerrainRenderPasses.TRANSLUCENT)
 
     @JvmField
     var sectionsChangedThisFrame = 0
@@ -184,6 +183,15 @@ object Vibrancy : ClientModInitializer {
         allBlockLightStorages().forEach { it.onSectionChanged(section) }
     }
 
+    @JvmStatic
+    fun addDrawCommands(batch: MultiDrawBatch, pMeshData: Long, mask: Int) {
+        // we don't care about translucency sorting, so use this cursed technique (a lot of those in this mod) to force shared index
+        val baseElement = memGetInt(pMeshData)
+        memPutInt(pMeshData, 0)
+        DefaultChunkRendererAccessor.`vibrancy$addSharedIndexedDrawCommands`(batch, pMeshData, mask)
+        memPutInt(pMeshData, baseElement)
+    }
+
     override fun onInitializeClient() {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
@@ -220,5 +228,9 @@ object Vibrancy : ClientModInitializer {
             allBlockLightStorages().forEach { it.renderDynamic(camera, target, drawContext) }
         }
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
+        ClientLifecycleEvents.CLIENT_STOPPING.register {
+            EntityBuffer.close()
+            CubeShadowMap.empty.destroyBuffers()
+        }
     }
 }

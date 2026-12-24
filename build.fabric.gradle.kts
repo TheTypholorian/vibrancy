@@ -62,8 +62,8 @@ loom {
         runDirectory = rootProject.file("run") // Shares the run directory between versions
         jvmArguments.add("-Dmixin.debug.export=true") // Exports transformed classes for debugging
         programArguments.addAll("--renderDebugLabels")
-        //programArguments.addAll("--graphicsBackend", "vulkan")
-        //programArguments.add("--vulkanValidation")
+        programArguments.addAll("--graphicsBackend", "vulkan")
+        programArguments.add("--vulkanValidation")
     }
 }
 

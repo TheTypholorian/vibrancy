@@ -1,42 +1,27 @@
 package net.typho.vibrancy.storage
 
-import com.mojang.blaze3d.PrimitiveTopology
-import com.mojang.blaze3d.opengl.GlRenderPass
-import com.mojang.blaze3d.opengl.GlSampler
-import com.mojang.blaze3d.opengl.GlStateManager
-import com.mojang.blaze3d.opengl.Uniform
 import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
+import com.mojang.blaze3d.textures.GpuSampler
 import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe
-import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
-import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.util.ARGB
+import net.minecraft.world.level.chunk.LevelChunkSection
 import net.typho.vibrancy.BlockLightType
-import net.typho.vibrancy.GlExtensions
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
-import net.typho.vibrancy.ext.DrawContextExt
-import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
-import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
-import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.RenderPassAccessor
-import org.lwjgl.opengl.GL11.*
-import org.lwjgl.opengl.GL12.*
-import org.lwjgl.opengl.GL13.GL_TEXTURE0
-import org.lwjgl.opengl.GL33.glBindSampler
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-open class SubtleLightSection(
+abstract class SubtleLightSection(
     @JvmField
     var section: RenderSection
 ) : AutoCloseable {
@@ -48,9 +33,9 @@ open class SubtleLightSection(
     }
 
     @JvmField
-    val batch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
+    val solidBatch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
     @JvmField
-    val texture = glGenTextures()
+    val translucentBatch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
     @JvmField
     var collectDirty = true
     @JvmField
@@ -64,24 +49,16 @@ open class SubtleLightSection(
 
     init {
         count++
-
-        glBindTexture(GL_TEXTURE_3D, texture)
-
-        GlExtensions.allocate3DTexture(GL_RGB8, SIZE, SIZE, SIZE)
-        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
-        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
-
-        glBindTexture(GL_TEXTURE_3D, 0)
     }
 
     override fun close() {
         count--
-        batch.delete()
-        glDeleteTextures(texture)
+        solidBatch.delete()
     }
 
     fun collect() {
-        batch.clear()
+        solidBatch.clear()
+        translucentBatch.clear()
 
         for (pass in Vibrancy.solidPasses) {
             val storage = section.region.getStorage(pass) ?: continue
@@ -89,107 +66,86 @@ open class SubtleLightSection(
             val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData)
 
             if (mask != 0) {
-                DefaultChunkRendererAccessor.`vibrancy$addSharedIndexedDrawCommands`(batch, pMeshData, mask)
+                Vibrancy.addDrawCommands(solidBatch, pMeshData, mask)
+            }
+        }
+
+        for (pass in Vibrancy.translucentPasses) {
+            val storage = section.region.getStorage(pass) ?: continue
+            val pMeshData = storage.getDataPointer(section.sectionIndex)
+            val mask = SectionRenderDataUnsafe.getSliceMask(pMeshData)
+
+            if (mask != 0) {
+                Vibrancy.addDrawCommands(translucentBatch, pMeshData, mask)
             }
         }
     }
 
+    protected abstract fun upload(data: ByteBuffer)
+
     fun update() {
         val level = Minecraft.getInstance().level!!
-        val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 3)
+        val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 4)
         data.order(ByteOrder.nativeOrder())
 
-        val pos = BlockPos.MutableBlockPos()
-        val origin = section.position.origin()
+        val sections = Array<LevelChunkSection?>(27) { null }
+
+        for (x in 0..2) {
+            val xIndex = x * 9
+
+            for (y in 0..2) {
+                val yIndex = xIndex + y * 3
+
+                for (z in 0..2) {
+                    val pos = SectionPos.of(x - 1 + section.chunkX, y - 1 + section.chunkY, z - 1 + section.chunkZ)
+                    val chunk = level.getChunk(pos.x, pos.z)
+                    val index = chunk.getSectionIndexFromSectionY(pos.y)
+                    sections[yIndex + z] = if (index >= 0 && index <= chunk.highestFilledSectionIndex) chunk.getSection(index) else null
+                }
+            }
+        }
 
         repeat(SIZE) { x ->
-            pos.x = origin.x + x - 1
+            val xSectionIndex = ((x + 15) shr 4) * 9
 
             repeat(SIZE) { y ->
                 val yIndex = x + y * SIZE
-                pos.y = origin.y + y - 1
+                val ySectionIndex = xSectionIndex + ((y + 15) shr 4) * 3
 
                 repeat(SIZE) { z ->
-                    pos.z = origin.z + z - 1
-
-                    val state = level.getBlockState(pos)
+                    val zSectionIndex = ySectionIndex + ((z + 15) shr 4)
+                    val state = sections[zSectionIndex]?.getBlockState((x - 1) and 15, (y - 1) and 15, (z - 1) and 15)
 
                     BlockLightType.Subtle.registry[state]?.let { info ->
-                        val index = (yIndex + z * SIZE * SIZE) * 3
+                        val index = (yIndex + z * SIZE * SIZE) * 4
                         data.put(index, ARGB.red(info.color).toByte())
                         data.put(index + 1, ARGB.green(info.color).toByte())
                         data.put(index + 2, ARGB.blue(info.color).toByte())
+                        data.put(index + 3, 255.toByte())
                     }
                 }
             }
         }
 
-        glBindTexture(GL_TEXTURE_3D, texture)
-        GlStateManager._pixelStore(GL_UNPACK_ALIGNMENT, 1)
-        GlStateManager._pixelStore(GL_UNPACK_ROW_LENGTH, 0)
-        GlStateManager._pixelStore(GL_UNPACK_SKIP_ROWS, 0)
-        GlStateManager._pixelStore(GL_UNPACK_SKIP_PIXELS, 0)
-        GlStateManager._pixelStore(GL_UNPACK_IMAGE_HEIGHT, 0)
-        GlStateManager._pixelStore(GL_UNPACK_SKIP_IMAGES, 0)
-        glTexSubImage3D(
-            GL_TEXTURE_3D,
-            0,
-            0,
-            0,
-            0,
-            SIZE,
-            SIZE,
-            SIZE,
-            GL_RGB,
-            GL_UNSIGNED_BYTE,
-            data
-        )
-        glBindTexture(GL_TEXTURE_3D, 0)
+        upload(data)
     }
 
-    fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext, translucent: Boolean /* TODO */): Boolean {
-        context as DrawContextExt
+    protected abstract fun bind(pass: RenderPass, name: String, sampler: GpuSampler)
 
+    fun render(pass: RenderPass, viewport: Viewport, context: DrawContext, translucent: Boolean /* TODO */): Boolean {
         if (!section.isVisible(viewport)) {
             return false
         }
 
-        val resources = section.region.resources ?: return false
-
-        val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
-        pass.setVertexBuffer(0, resources.geometryBuffer.slice())
-        pass.setIndexBuffer(indexBuffer.getBuffer(batch.maxElementCount), indexBuffer.type())
-
-        pass as RenderPassAccessor
-        val backend = pass.`vibrancy$backend`()
-        backend as GlRenderPass
-        backend as GlRenderPassAccessor
-        val encoder = backend.`vibrancy$encoder`()
-        encoder as GlCommandEncoderAccessor
-
-        // TODO
-        val lightTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms["u_LightTex"] as Uniform.Sampler
-
-        val lightSampler = RenderSystem.getSamplerCache().getSampler(
+        bind(pass, "u_LightTex", RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE,
             AddressMode.CLAMP_TO_EDGE,
-            FilterMode.LINEAR, // TODO
+            FilterMode.LINEAR,
             FilterMode.LINEAR,
             true
-        )
+        ))
 
-        GlStateManager._glUniform1i(lightTexUniform.location, lightTexUniform.samplerIndex)
-        GlStateManager._activeTexture(GL_TEXTURE0 + lightTexUniform.samplerIndex)
-        glBindTexture(GL_TEXTURE_3D, texture)
-        glBindSampler(lightTexUniform.samplerIndex, (lightSampler as GlSampler).id)
-
-        context.`vibrancy$world`(
-            0,
-            (section.region.originX - camera.intX) - camera.fracX,
-            (section.region.originY - camera.intY) - camera.fracY,
-            (section.region.originZ - camera.intZ) - camera.fracZ
-        )
-        batch.draw(context)
+        (if (translucent) translucentBatch else solidBatch).draw(context)
         Vibrancy.drawCallsThisFrame++
 
         return true
