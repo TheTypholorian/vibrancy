@@ -3,6 +3,7 @@ package net.typho.vibrancy
 import sun.misc.Unsafe
 import java.lang.reflect.Modifier
 
+// why oh why do I have to do this
 object UnsafeUtil {
     @JvmField
     val unsafe = getUnsafe()
@@ -38,7 +39,7 @@ object UnsafeUtil {
         val instance = unsafe.allocateInstance(cls) as T
 
         for ([name, value] in fields) {
-            val field = cls.getField(name)
+            val field = cls.getDeclaredField(name)
             val offset = unsafe.objectFieldOffset(field)
 
             when (value) {

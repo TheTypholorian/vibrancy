@@ -9,9 +9,6 @@ import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.vertex.DefaultVertexFormat
 import net.caffeinemc.mods.sodium.client.render.chunk.vertex.format.impl.CompactChunkVertex
 import net.minecraft.client.renderer.RenderPipelines
-import net.minecraft.client.renderer.rendertype.OutputTarget
-import net.minecraft.client.renderer.rendertype.RenderSetup
-import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.resources.Identifier
 import net.typho.vibrancy.ext.RenderPipelineExt
 
@@ -176,20 +173,6 @@ object VibrancyRenderPipelines {
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
             .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
-    )
-    @JvmField
-    val debugLines = RenderPipelines.register(
-        RenderPipeline.builder(RenderPipelines.LINES_SNIPPET)
-            .withLocation(Vibrancy.id("debug_lines"))
-            .withDepthStencilState(DepthStencilState(CompareOp.ALWAYS_PASS, false))
-            .build()
-    )
-    @JvmField
-    val debugLinesRenderType = RenderType.create(
-        Vibrancy.id("debug_lines").toString(),
-        RenderSetup.builder(debugLines)
-            .setOutputTarget(OutputTarget.ITEM_ENTITY_TARGET)
-            .createRenderSetup()
     )
     @JvmField
     val pushConstantSizes = mapOf(

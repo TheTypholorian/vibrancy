@@ -52,15 +52,6 @@ public class VKDrawContextMixin implements DrawContextExt {
     }
 
     @Override
-    public void vibrancy$face(int offset, int face) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            long memory = stack.nmalloc(4);
-            memPutInt(memory, face);
-            nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 4, memory);
-        }
-    }
-
-    @Override
     public void vibrancy$worldRegion(int offset, float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ) {
         try (MemoryStack stack = MemoryStack.stackPush()) {
             long memory = stack.nmalloc(28);
@@ -71,18 +62,6 @@ public class VKDrawContextMixin implements DrawContextExt {
             memPutInt(memory + 20L, regionY);
             memPutInt(memory + 24L, regionZ);
             nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 28, memory);
-        }
-    }
-
-    @Override
-    public void vibrancy$cameraFace(int offset, float x, float y, float z, int face) {
-        try (MemoryStack stack = MemoryStack.stackPush()) {
-            long memory = stack.nmalloc(16);
-            memPutFloat(memory, x);
-            memPutFloat(memory + 4L, y);
-            memPutFloat(memory + 8L, z);
-            memPutInt(memory + 12L, face);
-            nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 16, memory);
         }
     }
 }

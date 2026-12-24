@@ -4,29 +4,54 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vulkan.VulkanDevice;
 import com.mojang.blaze3d.vulkan.VulkanRenderPipeline;
 import net.typho.vibrancy.ThreadLocals;
-import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.VibrancyRenderPipelines;
+import org.jspecify.annotations.Nullable;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.Struct;
 import org.lwjgl.system.StructBuffer;
 import org.lwjgl.vulkan.VkPipelineLayoutCreateInfo;
 import org.lwjgl.vulkan.VkPipelineShaderStageCreateInfo;
 import org.lwjgl.vulkan.VkPushConstantRange;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.nio.ByteBuffer;
 import java.nio.LongBuffer;
 
-import static org.lwjgl.vulkan.VK10.VK_SHADER_STAGE_ALL;
-import static org.lwjgl.vulkan.VK10.VK_SHADER_STAGE_GEOMETRY_BIT;
+import static org.lwjgl.vulkan.VK10.*;
 
 @Mixin(VulkanRenderPipeline.class)
 public class VulkanRenderPipelineMixin {
+    @Shadow
+    @Final
+    private VulkanDevice device;
+    @Unique
+    private final @Nullable Long vibrancy$geometryModule = ThreadLocals.vkGeometryShader.get();
+
+    @Inject(
+            method = "destroy",
+            at = @At(
+                    value = "INVOKE",
+                    target = "Lorg/lwjgl/vulkan/VK12;vkDestroyShaderModule(Lorg/lwjgl/vulkan/VkDevice;JLorg/lwjgl/vulkan/VkAllocationCallbacks;)V",
+                    ordinal = 1
+            )
+    )
+    private void destroy(CallbackInfo ci) {
+        if (vibrancy$geometryModule != null) {
+            vkDestroyShaderModule(device.vkDevice(), vibrancy$geometryModule, null);
+        }
+    }
+
     @WrapOperation(
             method = "compile",
             at = @At(
@@ -55,7 +80,7 @@ public class VulkanRenderPipelineMixin {
 
     @ModifyConstant(
             method = "compile",
-            constant = @Constant(intValue = 2)
+            constant = @Constant(intValue = 2, ordinal = 0)
     )
     private static int compile(int shaderCount) {
         //noinspection ConstantValue

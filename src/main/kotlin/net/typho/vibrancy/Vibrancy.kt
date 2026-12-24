@@ -205,12 +205,11 @@ object Vibrancy : ClientModInitializer {
             allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext) }
             //SkyLight.render(camera, target)
         }
-        // AFTER_TRANSLUCENT_FEATURES runs before said features are actually rendered so we inject here
-        LevelRenderEvents.BEFORE_GIZMOS.register {
+        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
-            //allBlockLightStorages().forEach { it.renderDynamic(camera, target, drawContext) }
+            allBlockLightStorages().forEach { it.renderDynamic(camera, target, drawContext) }
         }
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
     }

@@ -11,12 +11,10 @@ in vec3 a_Normal;
 layout(push_constant) uniform PC {
     uniform mat4 u_SkyMat;
     uniform vec3 u_LightOffset;
-    uniform uint u_Face;
 };
 #else
 uniform mat4 u_SkyMat;
 uniform vec3 u_LightOffset;
-uniform uint u_Face;
 #endif
 
 flat out uint v_Material;

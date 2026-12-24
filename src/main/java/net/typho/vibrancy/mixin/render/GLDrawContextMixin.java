@@ -22,8 +22,6 @@ public class GLDrawContextMixin implements DrawContextExt {
     private int vibrancy$worldOffsetUniform;
     @Unique
     private int vibrancy$regionOffsetUniform;
-    @Unique
-    private int vibrancy$faceUniform;
 
     @Inject(
             method = "setContext",
@@ -38,7 +36,6 @@ public class GLDrawContextMixin implements DrawContextExt {
         vibrancy$cameraPosUniform = glGetUniformLocation(programId, "u_CameraPos");
         vibrancy$worldOffsetUniform = glGetUniformLocation(programId, "u_WorldOffset");
         vibrancy$regionOffsetUniform = glGetUniformLocation(programId, "u_RegionOffset");
-        vibrancy$faceUniform = glGetUniformLocation(programId, "u_Face");
     }
 
     @Override
@@ -57,19 +54,8 @@ public class GLDrawContextMixin implements DrawContextExt {
     }
 
     @Override
-    public void vibrancy$face(int offset, int face) {
-        glUniform1ui(vibrancy$faceUniform, face);
-    }
-
-    @Override
     public void vibrancy$worldRegion(int offset, float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ) {
         glUniform3f(vibrancy$worldOffsetUniform, worldX, worldY, worldZ);
         glUniform3i(vibrancy$regionOffsetUniform, regionX, regionY, regionZ);
-    }
-
-    @Override
-    public void vibrancy$cameraFace(int offset, float x, float y, float z, int face) {
-        glUniform3f(vibrancy$cameraPosUniform, x, y, z);
-        glUniform1ui(vibrancy$faceUniform, face);
     }
 }

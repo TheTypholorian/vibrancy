@@ -1,8 +1,12 @@
 package net.typho.vibrancy.util
 
 import com.mojang.blaze3d.GpuFormat
+import com.mojang.blaze3d.systems.RenderSystem
+import com.mojang.blaze3d.textures.GpuTexture
+import net.typho.vibrancy.storage.RaytracedLight
+import org.joml.Vector4f
 
-class ShadowMap(
+class CubeShadowMap(
     @JvmField
     val width: Int,
     @JvmField
@@ -10,38 +14,30 @@ class ShadowMap(
     @JvmField
     val usage: Int,
     @JvmField
-    val depthFormat: GpuFormat,
-    @JvmField
-    val name: String,
-    @JvmField
-    val layers: Int
+    val name: String
 ) : AutoCloseable {
     @JvmField
-    val solid = VibrancyTextureTarget(
+    val solid = CubeMapTarget(
         "$name (solid)",
         width,
         height,
         true,
         GpuFormat.RGBA8_UNORM,
-        depthFormat,
-        usage,
-        layers
+        usage
     )
-    var translucent: VibrancyTextureTarget? = null
+    var translucent: CubeMapTarget? = null
         set(value) {
             field?.destroyBuffers()
             field = value
         }
 
-    fun translucentOrNew() = translucent ?: VibrancyTextureTarget(
+    fun translucentOrNew() = translucent ?: CubeMapTarget(
         "$name (translucent)",
         width,
         height,
         true,
         GpuFormat.RGBA8_UNORM,
-        depthFormat,
-        usage,
-        layers
+        usage
     ).also {
         translucentCount++
         translucent = it
@@ -53,28 +49,24 @@ class ShadowMap(
         var translucentCount = 0
             private set
 
-        /*
         @JvmField
-        val emptyPointLightMap = VibrancyTextureTarget(
+        val empty = CubeMapTarget(
             "Empty point light shadow map",
             RaytracedLight.TEXTURE_SIZE,
             RaytracedLight.TEXTURE_SIZE,
             true,
             GpuFormat.RGBA8_UNORM,
-            GpuFormat.D32_FLOAT,
-            GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
-            6
+            GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_CUBEMAP_COMPATIBLE
         )
 
         init {
             RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(
-                emptyPointLightMap.colorTexture!!,
+                empty.colorTexture!!,
                 Vector4f(1f, 1f, 1f, 0f), // set to (1, 1, 1, 0) for translucent textures, since the equation is mix(light.rgb * shadow.rgb, light.rgb, shadow.a)
-                emptyPointLightMap.depthTexture!!,
+                empty.depthTexture!!,
                 1.0
             )
         }
-         */
     }
 
     init {

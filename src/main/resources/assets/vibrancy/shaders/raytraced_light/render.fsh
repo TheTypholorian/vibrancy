@@ -44,10 +44,10 @@ void main() {
 
     // branchless and discardless
     color.a *= step(self, texture(u_ShadowTex, alignedPosition).r * u_LightRadius);
-    //color.a *= step(self, texture(u_DynamicShadowTex, ndcCoords).r * u_LightRadius);
+    color.a *= step(self, texture(u_DynamicShadowTex, alignedPosition).r * u_LightRadius);
 
-    //vec4 tint = mix(texture(u_TranslucentColorTex, ndcCoords), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, ndcCoords).r * u_LightRadius));
-    //color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
+    vec4 tint = mix(texture(u_TranslucentColorTex, alignedPosition), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_TranslucentDepthTex, alignedPosition).r * u_LightRadius));
+    color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
 
     fragColor = vec4(color.rgb * color.a, 0);
 }

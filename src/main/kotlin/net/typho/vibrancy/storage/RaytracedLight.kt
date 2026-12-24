@@ -4,8 +4,6 @@ import com.mojang.blaze3d.GpuFormat
 import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.buffers.GpuBuffer
 import com.mojang.blaze3d.pipeline.RenderPipeline
-import com.mojang.blaze3d.pipeline.RenderTarget
-import com.mojang.blaze3d.pipeline.TextureTarget
 import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
@@ -33,7 +31,6 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.BlockLightType
-import net.typho.vibrancy.ThreadLocals
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.VibrancyRenderPipelines
@@ -43,9 +40,9 @@ import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.storage.EntityShadowBuffer.bake
-import net.typho.vibrancy.util.ShadowMap
+import net.typho.vibrancy.util.CubeMapTarget
+import net.typho.vibrancy.util.CubeShadowMap
 import org.joml.Vector4f
-import java.awt.Rectangle
 import java.nio.BufferOverflowException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -82,15 +79,13 @@ open class RaytracedLight(
     var updateDirty = true // TODO adding new sections doesn't need to full redraw, just draw the new section without clearing
 
     @JvmField
-    val shadowMap = ShadowMap(
+    val shadowMap = CubeShadowMap(
         TEXTURE_SIZE,
         TEXTURE_SIZE,
         GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
-        GpuFormat.D16_UNORM,
-        "Raytraced light shadow map at $pos",
-        6
+        "Raytraced light shadow map at $pos"
     )
-    var dynamicShadowMap: RenderTarget? = null
+    var dynamicShadowMap: CubeMapTarget? = null
         private set
     @JvmField
     val batches = mutableMapOf<RenderRegion, BatchGroup>()
@@ -250,46 +245,39 @@ open class RaytracedLight(
         }
     }
 
-    fun updateShadowMap(pipeline: RenderPipeline, texture: RenderTarget, name: String, context: DrawContext, draw: (pass: RenderPass, face: Int) -> Unit): Boolean {
-        RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(texture.colorTexture!!, Vector4f(0f), texture.depthTexture!!, 1.0)
-
-        repeat(6) { face ->
-            ThreadLocals.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
-            RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                { "Update $name shadow map at $pos (face $face)" },
-                texture.colorTextureView!!,
-                Optional.empty(),
-                texture.depthTextureView!!,
-                OptionalDouble.empty()
-            ).use { pass ->
-                pass.setPipeline(pipeline)
-                context.setContext(pass, pipeline)
-                pass.bindTexture(
-                    "u_BlockTex",
-                    @Suppress("DEPRECATION")
-                    Minecraft.getInstance().textureManager.getTexture(Vibrancy.transmissionAtlasLocation).textureView,
-                    RenderSystem.getSamplerCache().getSampler(
-                        AddressMode.CLAMP_TO_EDGE,
-                        AddressMode.CLAMP_TO_EDGE,
-                        FilterMode.NEAREST,
-                        FilterMode.NEAREST,
-                        false
-                    )
+    fun updateShadowMap(pipeline: RenderPipeline, texture: CubeMapTarget, name: String, context: DrawContext, draw: (pass: RenderPass) -> Unit): Boolean {
+        RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+            { "Update $name shadow map at $pos" },
+            texture.colorTextureRenderView!!,
+            Optional.of(Vector4f(0f)),
+            texture.depthTextureRenderView!!,
+            OptionalDouble.of(1.0)
+        ).use { pass ->
+            pass.setPipeline(pipeline)
+            context.setContext(pass, pipeline)
+            pass.bindTexture(
+                "u_BlockTex",
+                @Suppress("DEPRECATION")
+                Minecraft.getInstance().textureManager.getTexture(Vibrancy.transmissionAtlasLocation).textureView,
+                RenderSystem.getSamplerCache().getSampler(
+                    AddressMode.CLAMP_TO_EDGE,
+                    AddressMode.CLAMP_TO_EDGE,
+                    FilterMode.NEAREST,
+                    FilterMode.NEAREST,
+                    false
                 )
-                pass.setUniform(
-                    "u_Globals",
-                    (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
-                        .`vibrancy$uniformBufferManager`()
-                        .uniformBuffer
-                )
+            )
+            pass.setUniform(
+                "u_Globals",
+                (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
+                    .`vibrancy$uniformBufferManager`()
+                    .uniformBuffer
+            )
 
-                pass.setUniform("u_LightInfo", infoBuffer)
+            pass.setUniform("u_LightInfo", infoBuffer)
 
-                draw(pass, face)
-            }
+            draw(pass)
         }
-
-        ThreadLocals.currentViewport.remove()
 
         return true
     }
@@ -298,12 +286,13 @@ open class RaytracedLight(
         context as DrawContextExt
 
         if (dynamic.isNotEmpty()) {
-            val dynamicShadowMap = dynamicShadowMap ?: TextureTarget(
-                "Dynamic raytraced light shadow map at $pos",
-                TEXTURE_SIZE * 6,
-                TEXTURE_SIZE,
+            val dynamicShadowMap = dynamicShadowMap ?: CubeMapTarget(
+                "Dynamic raytraced light shadow map at $pos (solid)",
+                shadowMap.width,
+                shadowMap.height,
                 true,
-                GpuFormat.RGBA8_UNORM
+                GpuFormat.RGBA8_UNORM,
+                shadowMap.usage
             ).also { dynamicShadowMap = it }
             val materialSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE,
@@ -315,31 +304,25 @@ open class RaytracedLight(
 
             val dynamic = dynamic.bake()
 
-            repeat(6) { face ->
-                ThreadLocals.currentViewport.set(Rectangle(face * TEXTURE_SIZE, 0, TEXTURE_SIZE, TEXTURE_SIZE))
-                updateShadowMap(VibrancyRenderPipelines.raytracedLightDynamicShadowMap, dynamicShadowMap, "dynamic solid", context) { pass, face ->
-                    context.`vibrancy$cameraFace`(
-                        0,
-                        (camera.intX - pos.x) + camera.fracX,
-                        (camera.intY - pos.y) + camera.fracY,
-                        (camera.intZ - pos.z) + camera.fracZ,
-                        face
-                    )
+            updateShadowMap(VibrancyRenderPipelines.raytracedLightDynamicShadowMap, dynamicShadowMap, "dynamic solid", context) { pass ->
+                context.`vibrancy$camera`(
+                    0,
+                    (camera.intX - pos.x) + camera.fracX,
+                    (camera.intY - pos.y) + camera.fracY,
+                    (camera.intZ - pos.z) + camera.fracZ
+                )
 
-                    val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
-                    pass.setVertexBuffer(0, EntityShadowBuffer.vertexBuffer.slice())
-                    pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
+                val indexBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+                pass.setVertexBuffer(0, EntityShadowBuffer.vertexBuffer.slice())
+                pass.setIndexBuffer(indexBuffer.getBuffer(dynamic.batches.values.maxOf { it.maxElementCount }), indexBuffer.type())
 
-                    for ([texture, batch] in dynamic.batches) {
-                        pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture).textureView, materialSampler)
+                for ([texture, batch] in dynamic.batches) {
+                    pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture).textureView, materialSampler)
 
-                        batch.draw(context)
-                        Vibrancy.drawCallsThisFrame++
-                    }
+                    batch.draw(context)
+                    Vibrancy.drawCallsThisFrame++
                 }
             }
-
-            ThreadLocals.currentViewport.remove()
         }
     }
 
@@ -348,9 +331,7 @@ open class RaytracedLight(
 
         if (batches.isNotEmpty()) {
             if (batches.any { it.value.solid != null }) {
-                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.solid, "solid", context) { pass, face ->
-                    context.`vibrancy$face`(12, face)
-
+                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.solid, "solid", context) { pass ->
                     for ([region, group] in batches) {
                         val batch = group.solid ?: continue
                         val resources = region.resources ?: continue
@@ -373,9 +354,7 @@ open class RaytracedLight(
             }
 
             if (batches.any { it.value.translucent != null }) {
-                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.translucentOrNew(), "translucent", context) { pass, face ->
-                    context.`vibrancy$face`(12, face)
-
+                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.translucentOrNew(), "translucent", context) { pass ->
                     for ([region, group] in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue
@@ -417,10 +396,10 @@ open class RaytracedLight(
             true
         )
         pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-        //val translucent = shadowMap.translucent ?: ShadowMap.emptyPointLightMap
-        //pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
-        //pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
-        //pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyPointLightMap).depthTextureView!!, shadowSampler)
+        val translucent = shadowMap.translucent ?: CubeShadowMap.empty
+        pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+        pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
+        pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: CubeShadowMap.empty).depthTextureView!!, shadowSampler)
 
         // TODO translucent dynamic shadows
 
@@ -499,10 +478,10 @@ open class RaytracedLight(
         )
 
         pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-        //val translucent = shadowMap.translucent ?: ShadowMap.emptyPointLightMap
-        //pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
-        //pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
-        //pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: ShadowMap.emptyPointLightMap).depthTextureView!!, shadowSampler)
+        val translucent = shadowMap.translucent ?: CubeShadowMap.empty
+        pass.bindTexture("u_TranslucentColorTex", translucent.colorTextureView!!, shadowSampler)
+        pass.bindTexture("u_TranslucentDepthTex", translucent.depthTextureView!!, shadowSampler)
+        pass.bindTexture("u_DynamicShadowTex", (dynamicShadowMap ?: CubeShadowMap.empty).depthTextureView!!, shadowSampler)
 
         context.`vibrancy$camera`(
             0,

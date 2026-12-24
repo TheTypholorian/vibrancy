@@ -7,9 +7,5 @@ public interface DrawContextExt {
 
     void vibrancy$region(int offset, int regionX, int regionY, int regionZ);
 
-    void vibrancy$face(int offset, int face);
-
     void vibrancy$worldRegion(int offset, float worldX, float worldY, float worldZ, int regionX, int regionY, int regionZ);
-
-    void vibrancy$cameraFace(int offset, float x, float y, float z, int face);
 }

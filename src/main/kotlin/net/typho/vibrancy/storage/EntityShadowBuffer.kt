@@ -4,10 +4,7 @@ import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.buffers.GpuBuffer
 import com.mojang.blaze3d.buffers.GpuBufferSlice
 import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.vertex.DefaultVertexFormat
-import com.mojang.blaze3d.vertex.PoseStack
-import com.mojang.blaze3d.vertex.VertexConsumer
-import com.mojang.blaze3d.vertex.VertexFormat
+import com.mojang.blaze3d.vertex.*
 import net.caffeinemc.mods.sodium.api.util.ColorABGR
 import net.caffeinemc.mods.sodium.api.util.ColorARGB
 import net.caffeinemc.mods.sodium.api.util.NormI8
@@ -19,9 +16,11 @@ import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.RenderBuffers
+import net.minecraft.client.renderer.StagedVertexBuffer
 import net.minecraft.client.renderer.SubmitNodeCollector
 import net.minecraft.client.renderer.SubmitNodeStorage
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher
+import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
@@ -36,6 +35,7 @@ import net.typho.vibrancy.mixin.collection.RenderTypeAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import org.lwjgl.system.MemoryStack
 import org.lwjgl.system.MemoryUtil
+import java.util.function.Supplier
 import kotlin.math.sqrt
 
 object EntityShadowBuffer {
@@ -66,9 +66,13 @@ object EntityShadowBuffer {
     private var drawId = 0
 
     private val storage = SubmitNodeStorage()
+    private val stagedVertexBuffer = UnsafeUtil.create<Staged>(
+        // don't allocate anything in Staged
+    )
     private val featureRenderDispatcher = FeatureRenderDispatcher(
         UnsafeUtil.create<RenderBuffers>(
-            // TODO
+            // the other fields in RenderBuffers are just for section rendering so we don't need them
+            "stagedVertexBuffer" to stagedVertexBuffer
         ),
         Minecraft.getInstance().modelManager,
         Minecraft.getInstance().atlasManager,
@@ -83,6 +87,66 @@ object EntityShadowBuffer {
     private lateinit var vertexBufferMap: GpuBufferSlice.MappedView
     var vertexBuffer: GpuBuffer = resize(512)
         private set
+
+    class Staged private constructor(
+        label: Supplier<String>,
+        initialCapacity: Int
+    ) : StagedVertexBuffer(label, initialCapacity) {
+        override fun appendDraw(
+            format: VertexFormat,
+            primitiveTopology: PrimitiveTopology
+        ): TexturedDraw {
+            return TexturedDraw(format, primitiveTopology, null)
+        }
+
+        override fun appendDraw(
+            format: VertexFormat,
+            primitiveTopology: PrimitiveTopology,
+            quadSorting: VertexSorting?
+        ) = appendDraw(format, primitiveTopology)
+
+        fun appendDraw(
+            format: VertexFormat,
+            primitiveTopology: PrimitiveTopology,
+            texture: Identifier?
+        ) = TexturedDraw(format, primitiveTopology, texture)
+
+        fun appendDraw(
+            renderType: RenderType
+        ) = appendDraw(renderType.format(), renderType.primitiveTopology(), getTexture(renderType)?.location)
+
+        override fun getVertexBuilder(draw: Draw): VertexConsumer {
+            if (draw !is TexturedDraw) {
+                return NoOpVertexConsumer
+            }
+
+            val texture = draw.texture ?: return NoOpVertexConsumer
+            return getBuffer(draw.format, draw.primitiveTopology, texture)
+        }
+
+        override fun upload() {
+        }
+
+        override fun getExecuteInfo(draw: Draw): ExecuteInfo? {
+            throw UnsupportedOperationException()
+        }
+
+        override fun endDraw() {
+        }
+
+        override fun endFrame() {
+        }
+
+        override fun close() {
+        }
+    }
+
+    class TexturedDraw(
+        format: VertexFormat,
+        primitiveTopology: PrimitiveTopology,
+        @JvmField
+        val texture: Identifier?
+    ) : StagedVertexBuffer.Draw(format, primitiveTopology, null)
 
     private fun ensureCapacity(bytes: Int) {
         if (bytes >= vertexBuffer.size()) {
@@ -325,19 +389,23 @@ object EntityShadowBuffer {
         renderer(poseStack, storage)
 
         // clear things that shouldn't have shadows
-        // TODO
-        /*
-        storage.submitsPerOrder.forEach { (order, collection) ->
+        storage.submitsPerOrder.forEach { [order, collection] ->
+            // TODO
+            /*
             collection.flameSubmits.clear()
             collection.leashSubmits.clear()
             collection.particleGroupRenderers.clear()
-            collection.shadowSubmits.clear()
-            collection.nameTagSubmits.clear()
-            collection.textSubmits.clear()
+             */
+            collection.shadows.clear()
+            collection.nameTags.clear()
+            collection.seeThroughNameTags.sortInto { node, strictlyOrdered -> }
+            collection.texts.clear()
+            collection.gizmos.clear()
+            collection.breakingOverlay.clear()
+            collection.outline.clear()
         }
-         */
 
-        //featureRenderDispatcher.renderAllFeatures(storage)
+        featureRenderDispatcher.renderAllFeatures(storage)
 
         currentDraw = null
 
@@ -438,31 +506,35 @@ object EntityShadowBuffer {
                     batch.put(index, range.vertexCount / 4 * 6, range.vertexOffset, 0)
                 }
 
+                batch.size = ranges.size
+                batch.isFilled = true
                 batch
             }
         )
     }
 
-    fun getBuffer(renderType: RenderType): VertexConsumer {
-        if (renderType.primitiveTopology() != PrimitiveTopology.QUADS) {
-            return NoOpVertexConsumer
-        }
-
-        if (!renderType.format().contains("UV0")) {
-            return NoOpVertexConsumer
-        }
-
+    fun getTexture(renderType: RenderType): RenderSetup.TextureBinding? {
         @Suppress("CAST_NEVER_SUCCEEDS")
         val textures = ((renderType as RenderTypeAccessor).`vibrancy$state`() as RenderSetupAccessor).`vibrancy$textures`()
-        val texture = (textures.values.singleOrNull() ?: textures["Sampler0"] ?: return NoOpVertexConsumer).location()
+        return textures.values.singleOrNull() ?: textures["Sampler0"]
+    }
+
+    fun getBuffer(format: VertexFormat, topology: PrimitiveTopology, texture: Identifier): VertexConsumer {
+        if (topology != PrimitiveTopology.QUADS) {
+            return NoOpVertexConsumer
+        }
+
+        if (!format.contains("UV0")) {
+            return NoOpVertexConsumer
+        }
 
         val drawId = drawId + 1
         this.drawId = drawId
 
         return DrawRange(
             drawId = drawId,
-            fillInColor = !renderType.format().contains("Color"),
-            calculateNormals = !renderType.format().contains("Normal")
+            fillInColor = !format.contains("Color"),
+            calculateNormals = !format.contains("Normal")
         ).also { currentDraw!!.computeIfAbsent(texture) { mutableListOf() }.add(it) }
     }
 

@@ -33,7 +33,7 @@ public class GlslCompilerMixin {
 
     @ModifyConstant(
             method = "createIntermediary",
-            constant = @Constant(intValue = Shaderc.shaderc_vertex_shader)
+            constant = @Constant(intValue = Shaderc.shaderc_vertex_shader, ordinal = 0)
     )
     private int createIntermediary(int constant, @Local(argsOnly = true) ShaderType type) {
         if (type == ShaderType.VIBRANCY_GEOMETRY) {
