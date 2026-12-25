@@ -2,6 +2,7 @@
 
 #moj_import <vibrancy:shadow_map.glsl>
 #moj_import <vibrancy:raytraced_light_info.glsl>
+#moj_import <vibrancy:clipping.glsl>
 
 layout(triangles) in;
 layout(triangle_strip, max_vertices = 18) out;
@@ -20,7 +21,7 @@ void main() {
 
         for (int i = 0; i < 3; i++) {
             vec3 coords = faceAndDirectionToShadowCoords(gl_in[i].gl_Position.xyz, face);
-            gl_Position = vec4(coords.xy, coords.z * coords.z / u_LightRadius, coords.z);
+            gl_Position = vec4(coords.xy, convertUnsignedDepth(coords.z * coords.z / u_LightRadius), coords.z);
             g_AlphaCutoff = v_AlphaCutoff[i];
             g_TexCoord = v_TexCoord[i];
             g_Color = v_Color[i];

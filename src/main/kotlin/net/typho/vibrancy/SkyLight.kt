@@ -1,61 +1,76 @@
 package net.typho.vibrancy
 
-import com.mojang.blaze3d.opengl.GlRenderPass
+import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.textures.GpuTexture
+import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSectionManager
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.minecraft.client.Minecraft
 import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.util.ARGB
 import net.minecraft.world.level.Level
+import net.typho.vibrancy.ext.DrawContextExt
+import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
-import net.typho.vibrancy.mixin.render.GlCommandEncoderAccessor
-import net.typho.vibrancy.mixin.render.GlRenderPassAccessor
-import net.typho.vibrancy.mixin.render.RenderPassAccessor
-import net.typho.vibrancy.util.CubeShadowMap
+import net.typho.vibrancy.util.ShadowMap
 import org.joml.Matrix4f
 import org.joml.Vector3f
 import org.joml.Vector4f
-import org.lwjgl.opengl.GL20.*
 import java.util.*
 import kotlin.math.PI
 import kotlin.math.sin
 
-object SkyLight {
+object SkyLight : AutoCloseable {
     const val TEXTURE_SIZE = 4096
 
     @JvmField
-    val shadowMap = CubeShadowMap( // TODO
+    val shadowMap = ShadowMap.Flat( // TODO
+        TEXTURE_SIZE,
         TEXTURE_SIZE,
         GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
         "Sky light shadow map"
     )
 
-    // debug info
     const val NUM_SHADOW_MAPS = 1
     var isRendered = false
         private set
     var lightDirection = Vector3f(0f, 0f, 1f)
         private set
-    var lightColor = Vector4f(0f)
+    var lightColor = Vector4f()
         private set
+    @JvmField
+    val skyMatrix = Matrix4f()
+
+    override fun close() {
+        shadowMap.close()
+    }
 
     fun updateShadowMap(
         camera: CameraTransform,
         sectionManager: RenderSectionManager,
         skyMatrix: Matrix4f,
         target: RenderTarget,
-        indexedTessellation: Boolean,
         name: String,
-        passes: List<TerrainRenderPass>
+        context: DrawContext,
+        translucent: Boolean
     ) {
+        context as DrawContextExt
+
+        val regions = sectionManager.regions.loadedRegions
+
+        if (regions.isEmpty()) {
+            return
+        }
+
+        val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+        val indexBuffer = sequentialBuffer.getBuffer(regions.maxOf { (it as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(translucent).maxElementCount })
+
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Update sky light $name shadow map" },
             target.colorTextureView!!,
@@ -73,7 +88,7 @@ object SkyLight {
                     AddressMode.CLAMP_TO_EDGE,
                     FilterMode.NEAREST,
                     FilterMode.NEAREST,
-                    false
+                    true
                 )
             )
             pass.setUniform(
@@ -82,60 +97,37 @@ object SkyLight {
                     .`vibrancy$uniformBufferManager`()
                     .uniformBuffer
             )
+            context.setContext(pass, VibrancyRenderPipelines.skyLightShadowMap)
+            pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
-            pass as RenderPassAccessor
-            val backend = pass.`vibrancy$backend`()
-            backend as GlRenderPass
-            backend as GlRenderPassAccessor
-            val encoder = backend.`vibrancy$encoder`()
-            encoder as GlCommandEncoderAccessor
-
-            if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
-                return
-            }
-
-            glUniformMatrix4fv(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_SkyMat"), // TODO
-                false,
-                skyMatrix.get(FloatArray(16))
+            context.`vibrancy$skyMatrix`(
+                0,
+                skyMatrix
             )
 
-            for (region in sectionManager.regions.loadedRegions) {
+            for (region in regions) {
                 val resources = region.resources ?: continue
-
-                /*val tessellation = (if (indexedTessellation) resources.indexedTessellation else resources.tessellation) ?: continue
-                tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
-                GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
-
-                glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightOffset"), // TODO
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
-
-                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(false)
+                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(translucent)
 
                 if (!batch.isEmpty) {
-                    nglMultiDrawElementsBaseVertex(
-                        tessellation.primitiveType.id,
-                        batch.pElementCount,
-                        GlIndexType.UNSIGNED_INT.formatId,
-                        batch.pElementPointer,
-                        batch.size,
-                        batch.pBaseVertex
+                    pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+
+                    context.`vibrancy$lightOffset`(
+                        64,
+                        (region.originX - camera.intX) - camera.fracX,
+                        (region.originY - camera.intY) - camera.fracY,
+                        (region.originZ - camera.intZ) - camera.fracZ
                     )
+
+                    batch.draw(context)
                     Vibrancy.drawCallsThisFrame++
                 }
-                */
-
-                // TODO
             }
         }
     }
 
-    fun render(camera: CameraTransform, target: RenderTarget) {
-        isRendered = false // set to true at end
+    fun preRender(camera: CameraTransform, context: DrawContext) {
+        isRendered = false
 
         val level = Minecraft.getInstance().level ?: return
 
@@ -143,7 +135,7 @@ object SkyLight {
             return
         }
 
-        val skyMatrix = Matrix4f()
+        skyMatrix.identity()
         val tickDelta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
 
         if (level.dimensionType().hasEndFlashes()) { // TODO sky light registry
@@ -158,12 +150,9 @@ object SkyLight {
 
             var intensity = state.getIntensity(tickDelta)
 
-            // TODO
-            /*
-            if (Minecraft.getInstance().gui.bossOverlay.shouldCreateWorldFog()) {
+            if (Minecraft.getInstance().gui.hud.bossOverlay.shouldCreateWorldFog()) {
                 intensity /= 3
             }
-             */
 
             val lightmapState = Minecraft.getInstance().gameRenderer.gameRenderState().lightmapRenderState
             lightColor = Vector4f(lightmapState.skyLightColor, 1.5f * intensity) // TODO
@@ -186,8 +175,7 @@ object SkyLight {
             val moonColor = Vector3f(0.15f, 0.16f, 0.2f) // TODO
 
             lightColor = Vector4f(
-                Vector3f(0f)
-                    .add(sunColor.mul(blend.coerceAtLeast(0f), Vector3f()))
+                sunColor.mul(blend.coerceAtLeast(0f), Vector3f())
                     .add(moonColor.mul((-blend).coerceAtLeast(0f), Vector3f())),
                 1f
             )
@@ -197,16 +185,25 @@ object SkyLight {
             .mul(skyMatrix.invert(Matrix4f())) // why do we have to invert the matrix? we'll probably never know
             .xyz(Vector3f())
         skyMatrix.scale(1f / 256) // TODO make scale customizable
-
-        var visMask = ModelQuadFacing.UNASSIGNED.ordinal
-        visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
-        visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
-        visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
+        isRendered = true
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, false, "solid", Vibrancy.solidPasses)
-        val translucent = shadowMap.translucentOrNew()
-        updateShadowMap(camera, sectionManager, skyMatrix, translucent, true, "translucent", Vibrancy.translucentPasses)
+        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.solid, "solid", context, false)
+        updateShadowMap(camera, sectionManager, skyMatrix, shadowMap.translucentOrNew(), "translucent", context, true)
+    }
+
+    fun render(camera: CameraTransform, target: RenderTarget, context: DrawContext, translucent: Boolean) {
+        context as DrawContextExt
+
+        val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
+        val regions = sectionManager.regions.loadedRegions
+
+        if (regions.isEmpty()) {
+            return
+        }
+
+        val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
+        val indexBuffer = sequentialBuffer.getBuffer(regions.maxOf { (it as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(translucent).maxElementCount })
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Sky light" },
@@ -234,87 +231,48 @@ object SkyLight {
                     .`vibrancy$uniformBufferManager`()
                     .uniformBuffer
             )
+            pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
+            context.setContext(pass, VibrancyRenderPipelines.skyLight)
 
             val shadowSampler = RenderSystem.getSamplerCache().getSampler(
                 AddressMode.CLAMP_TO_EDGE,
                 AddressMode.CLAMP_TO_EDGE,
-                FilterMode.LINEAR, // TODO
+                FilterMode.LINEAR,
                 FilterMode.LINEAR,
                 true
             )
-            val translucentTexture = shadowMap.translucentOrNew()
-            pass.bindTexture("u_ShadowTex", shadowMap.solid.depthTextureView!!, shadowSampler)
-            pass.bindTexture("u_TranslucentColorTex", translucentTexture.colorTextureView!!, shadowSampler)
-            pass.bindTexture("u_TranslucentDepthTex", translucentTexture.depthTextureView!!, shadowSampler)
+            shadowMap.bind(pass, "u_ShadowMap", shadowSampler)
 
-            pass as RenderPassAccessor
-            val backend = pass.`vibrancy$backend`()
-            backend as GlRenderPass
-            backend as GlRenderPassAccessor
-            val encoder = backend.`vibrancy$encoder`()
-            encoder as GlCommandEncoderAccessor
+            context.`vibrancy$skyMatrixLightDirColor`(
+                0,
+                skyMatrix,
+                lightDirection.x, lightDirection.y, lightDirection.z,
+                lightColor.x, lightColor.y, lightColor.z, lightColor.w
+            )
 
-            if (!encoder.`vibrancy$trySetup`(backend, listOf())) {
-                return
-            }
-
-            glUniformMatrix4fv(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_SkyMat"), // TODO
-                false,
-                skyMatrix.get(FloatArray(16))
-            )
-            glUniform3f(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightDir"), // TODO
-                lightDirection.x,
-                lightDirection.y,
-                lightDirection.z
-            )
-            glUniform4f(
-                glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightColor"), // TODO
-                lightColor.x,
-                lightColor.y,
-                lightColor.z,
-                lightColor.w
-            )
+            var visMask = ModelQuadFacing.UNASSIGNED.ordinal
+            visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
+            visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
+            visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
 
             for (region in sectionManager.regions.loadedRegions) {
                 val resources = region.resources ?: continue
-                // TODO
-                /*
-                val tessellation = resources.tessellation ?: continue // TODO
-                tessellation as GlVertexArrayTessellationAccessor // TODO custom tessellation instances?
-                GlStateManager._glBindVertexArray(tessellation.`vibrancy$array`().handle())
-
-                glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_WorldOffset"), // TODO
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
-                glUniform3f(
-                    glGetUniformLocation(encoder.`vibrancy$lastProgram`().programId, "u_LightOffset"), // TODO
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
-
-                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightBatch`(false, visMask) ?: continue
+                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightBatch`(translucent, visMask) ?: continue
 
                 if (!batch.isEmpty) {
-                    nglMultiDrawElementsBaseVertex(
-                        tessellation.primitiveType.id,
-                        batch.pElementCount,
-                        GlIndexType.UNSIGNED_INT.formatId,
-                        batch.pElementPointer,
-                        batch.size,
-                        batch.pBaseVertex
+                    pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+
+                    context.`vibrancy$lightOffset`(
+                        96,
+                        (region.originX - camera.intX) - camera.fracX,
+                        (region.originY - camera.intY) - camera.fracY,
+                        (region.originZ - camera.intZ) - camera.fracZ
                     )
+
+                    batch.draw(context)
                     Vibrancy.drawCallsThisFrame++
                 }
-                 */
             }
         }
-
-        isRendered = true
     }
 }

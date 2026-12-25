@@ -1,6 +1,7 @@
 package net.typho.vibrancy.util
 
 import com.mojang.blaze3d.GpuFormat
+import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderPass
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuSampler
@@ -8,35 +9,28 @@ import com.mojang.blaze3d.textures.GpuTexture
 import net.typho.vibrancy.storage.RaytracedLight
 import org.joml.Vector4f
 
-class CubeShadowMap(
+// TODO depth-only
+abstract class ShadowMap<T : RenderTarget>(
     @JvmField
     val width: Int,
+    @JvmField
+    val height: Int,
     @JvmField
     val usage: Int,
     @JvmField
     val name: String
 ) : AutoCloseable {
     @JvmField
-    val solid = CubeMapTarget(
-        "$name (solid)",
-        width,
-        true,
-        GpuFormat.RGBA8_UNORM,
-        usage
-    )
-    var translucent: CubeMapTarget? = null
+    val solid = create("$name (solid)", width, height, usage)
+    var translucent: T? = null
         set(value) {
             field?.destroyBuffers()
             field = value
         }
 
-    fun translucentOrNew() = translucent ?: CubeMapTarget(
-        "$name (translucent)",
-        width,
-        true,
-        GpuFormat.RGBA8_UNORM,
-        usage
-    ).also {
+    protected abstract fun create(name: String, width: Int, height: Int, usage: Int): T
+
+    fun translucentOrNew() = translucent ?: create("$name (translucent)", width, height, usage).also {
         translucentCount++
         translucent = it
     }
@@ -46,6 +40,40 @@ class CubeShadowMap(
         val translucent = translucent ?: empty
         pass.bindTexture("${name}TranslucentColor", translucent.colorTextureView!!, sampler)
         pass.bindTexture("${name}TranslucentDepth", translucent.depthTextureView!!, sampler)
+    }
+
+    class Cube(
+        width: Int,
+        usage: Int,
+        name: String
+    ) : ShadowMap<CubeMapTarget>(width, width, usage or GpuTexture.USAGE_CUBEMAP_COMPATIBLE, name) {
+        override fun create(name: String, width: Int, height: Int, usage: Int): CubeMapTarget {
+            return CubeMapTarget(
+                name,
+                width,
+                true,
+                GpuFormat.RGBA8_UNORM,
+                usage
+            )
+        }
+    }
+
+    class Flat(
+        width: Int,
+        height: Int,
+        usage: Int,
+        name: String
+    ) : ShadowMap<VibrancyTextureTarget>(width, height, usage, name) {
+        override fun create(name: String, width: Int, height: Int, usage: Int): VibrancyTextureTarget {
+            return VibrancyTextureTarget(
+                name,
+                width,
+                height,
+                true,
+                GpuFormat.RGBA8_UNORM,
+                usage
+            )
+        }
     }
 
     companion object {

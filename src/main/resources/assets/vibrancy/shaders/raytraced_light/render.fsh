@@ -1,5 +1,7 @@
 #version 330 core
 
+#moj_import <vibrancy:fog.glsl>
+#moj_import <sodium:globals.glsl>
 #moj_import <vibrancy:pixel_alignment.glsl>
 #moj_import <vibrancy:shadow_map.glsl>
 #moj_import <vibrancy:raytraced_light_info.glsl>
@@ -8,6 +10,7 @@ in vec3 v_Position;
 in vec2 v_TexCoord;
 in vec4 v_Color;
 in vec3 v_Normal;
+in vec2 v_FragDistance;
 
 uniform sampler2D u_BlockTex;
 uniform sampler2D u_MaterialTex;
@@ -54,5 +57,5 @@ void main() {
     color.a *= step(self, texture(u_DynamicShadowMap, alignedPosition).r * u_LightRadius);
     #endif
 
-    fragColor = vec4(color.rgb * color.a, 0);
+    fragColor = vec4(color.rgb * color.a * vibrancyFog(v_FragDistance, u_EnvironmentFog, u_RenderFog), 0);
 }

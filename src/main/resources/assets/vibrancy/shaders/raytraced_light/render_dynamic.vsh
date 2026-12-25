@@ -1,5 +1,6 @@
 #version 330 core
 
+#moj_import <vibrancy:fog.glsl>
 #moj_import <sodium:globals.glsl>
 #moj_import <vibrancy:raytraced_light_info.glsl>
 
@@ -20,6 +21,7 @@ out vec3 v_Position;
 out vec2 v_TexCoord;
 out vec4 v_Color;
 out vec3 v_Normal;
+out vec2 v_FragDistance;
 
 void main() {
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(Position, 1.0);
@@ -27,4 +29,5 @@ void main() {
     v_TexCoord = UV0;
     v_Color = Color;
     v_Normal = Normal;
+    v_FragDistance = getFragDistance(Position);
 }

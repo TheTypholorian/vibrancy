@@ -67,7 +67,7 @@ open class GlSubtleLightSection(
 
         encoder.`vibrancy$trySetup`(backend, listOf())
 
-        val lightTexUniform = (backend as GlRenderPassAccessor).`vibrancy$pipeline`().program.uniforms[name] as Uniform.Sampler
+        val lightTexUniform = backend.`vibrancy$pipeline`().program.uniforms[name] as Uniform.Sampler
 
         GlStateManager._glUniform1i(lightTexUniform.location, lightTexUniform.samplerIndex)
         GlStateManager._activeTexture(GL_TEXTURE0 + lightTexUniform.samplerIndex)

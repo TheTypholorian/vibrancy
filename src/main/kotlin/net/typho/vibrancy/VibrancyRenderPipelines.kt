@@ -142,7 +142,6 @@ object VibrancyRenderPipelines {
             .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
-            .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
             .build()
     )
     @JvmField
@@ -154,13 +153,13 @@ object VibrancyRenderPipelines {
             .withDefaultDefines()
             .withBindGroupLayout(BindGroupLayout.builder()
                 .withSampler("u_BlockTex")
-                .withSampler("u_ShadowTex")
-                .withSampler("u_TranslucentColorTex")
-                .withSampler("u_TranslucentDepthTex")
+                .withSampler("u_ShadowMap")
+                .withSampler("u_ShadowMapTranslucentColor")
+                .withSampler("u_ShadowMapTranslucentDepth")
                 .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
                 .build())
             .withCull(true)
-            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, -1f, -1f))
+            .withDepthStencilState(DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false, 1f, 4f))
             .withPrimitiveTopology(PrimitiveTopology.QUADS)
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
             .withColorTargetState(ColorTargetState(BlendFunction(BlendFactor.ONE, BlendFactor.ONE)))
@@ -173,7 +172,7 @@ object VibrancyRenderPipelines {
         raytracedLightDynamic to 12,
         raytracedLightShadowMap to 12,
         raytracedLightDynamicShadowMap to 12,
-        skyLight to 128,
+        skyLight to 112,
         skyLightShadowMap to 80,
         subtleLight to 12
     )

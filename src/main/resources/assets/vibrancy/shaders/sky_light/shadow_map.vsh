@@ -4,16 +4,17 @@
 #moj_import <vibrancy:sky_light.glsl>
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
+#moj_import <vibrancy:clipping.glsl>
 
 in vec3 a_Normal;
 
 #ifdef VULKAN
 layout(push_constant) uniform PC {
-    uniform mat4 u_SkyMat;
+    uniform mat4 u_SkyMatrix;
     uniform vec3 u_LightOffset;
 };
 #else
-uniform mat4 u_SkyMat;
+uniform mat4 u_SkyMatrix;
 uniform vec3 u_LightOffset;
 #endif
 
@@ -33,8 +34,9 @@ vec3 _get_draw_translation(uint pos) {
 void main() {
     _vert_init();
 
-    vec4 coords = u_SkyMat * vec4(_vert_position + _get_draw_translation(_draw_id) + u_LightOffset, 1.0);
+    vec4 coords = u_SkyMatrix * vec4(_vert_position + _get_draw_translation(_draw_id) + u_LightOffset, 1.0);
     gl_Position = vec4(skyLightFisheye(coords.xyz), 1);
+    gl_Position.z = convertSignedDepth(gl_Position.z);
     v_Material = _material_params;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;

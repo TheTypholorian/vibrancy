@@ -12,9 +12,11 @@ import net.minecraft.world.level.Level
 import net.minecraft.world.level.chunk.LevelChunk
 import net.minecraft.world.phys.BlockHitResult
 import net.minecraft.world.phys.HitResult
+import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.storage.RaytracedLight
-import net.typho.vibrancy.util.CubeShadowMap
+import net.typho.vibrancy.util.ShadowMap
+import org.joml.Vector3f
 import java.text.NumberFormat
 
 object VibrancyDebugInfo : DebugScreenEntry {
@@ -68,20 +70,18 @@ object VibrancyDebugInfo : DebugScreenEntry {
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
 
-        /*
         if (SkyLight.isRendered) {
             // TODO
         } else {
             displayer.addToGroup(group, "- Not rendered")
         }
-         */
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
 
         checkCount("Block lights", RaytracedLight.count, numBlockLights)
         checkCount("Block light batches", RaytracedLight.BatchGroup.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.batches.size } })
-        checkCount("Cube shadow maps", CubeShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } }/* + SkyLight.NUM_SHADOW_MAPS*/)
-        checkCount("Translucent Cube shadow map textures", CubeShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } }/* + (if (SkyLight.shadowMap.translucent == null) 0 else 1)*/)
+        checkCount("Cube shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
+        checkCount("Translucent Cube shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
     }
 
     @JvmStatic
@@ -117,7 +117,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
                     null
                 )
             }
-        }/* else if (SkyLight.isRendered) {
+        } else if (SkyLight.isRendered) {
             val lookAngle = Minecraft.getInstance().cameraEntity?.lookAngle?.toVector3f()
 
             if (lookAngle != null && SkyLight.lightDirection.dot(lookAngle) > 0.98f) {
@@ -127,9 +127,6 @@ object VibrancyDebugInfo : DebugScreenEntry {
                         add(line("Sky Light"))
                         add(line("- Direction: ${SkyLight.lightDirection.toString(numberFormat)}"))
                         add(line("- Color: ${SkyLight.lightColor.xyz(Vector3f()).mul(SkyLight.lightColor.w).toString(numberFormat)}"))
-
-                        add(line("Shadow Map:"))
-                        add(ShadowMapTooltipComponent(SkyLight.shadowMap.solid.colorTextureView!!, 256))
                     },
                     graphics.guiWidth() / 2,
                     graphics.guiHeight() / 2,
@@ -137,6 +134,6 @@ object VibrancyDebugInfo : DebugScreenEntry {
                     null
                 )
             }
-        }*/
+        }
     }
 }

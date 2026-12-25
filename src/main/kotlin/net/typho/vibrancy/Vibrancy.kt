@@ -37,7 +37,7 @@ import net.typho.vibrancy.mixin.render.RenderSectionManagerAccessor
 import net.typho.vibrancy.mixin.render.TextureManagerAccessor
 import net.typho.vibrancy.storage.EntityBuffer
 import net.typho.vibrancy.storage.RaytracedLight
-import net.typho.vibrancy.util.CubeShadowMap
+import net.typho.vibrancy.util.ShadowMap
 import org.lwjgl.system.MemoryUtil.memGetInt
 import org.lwjgl.system.MemoryUtil.memPutInt
 
@@ -210,7 +210,8 @@ object Vibrancy : ClientModInitializer {
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
 
             allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, false) }
-            //SkyLight.render(camera, target, false)
+            SkyLight.preRender(camera, drawContext)
+            SkyLight.render(camera, target, drawContext, false)
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
@@ -219,7 +220,7 @@ object Vibrancy : ClientModInitializer {
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
 
             allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, true) }
-            //SkyLight.render(camera, target, true)
+            SkyLight.render(camera, target, drawContext, true)
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
             val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
@@ -232,7 +233,8 @@ object Vibrancy : ClientModInitializer {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
         ClientLifecycleEvents.CLIENT_STOPPING.register {
             EntityBuffer.close()
-            CubeShadowMap.empty.destroyBuffers()
+            SkyLight.close()
+            ShadowMap.empty.destroyBuffers()
         }
     }
 }

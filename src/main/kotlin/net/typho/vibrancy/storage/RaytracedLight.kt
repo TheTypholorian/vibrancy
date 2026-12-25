@@ -40,7 +40,7 @@ import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.storage.EntityBuffer.bake
 import net.typho.vibrancy.util.CubeMapTarget
-import net.typho.vibrancy.util.CubeShadowMap
+import net.typho.vibrancy.util.ShadowMap
 import org.joml.Vector4f
 import java.nio.BufferOverflowException
 import java.nio.ByteBuffer
@@ -80,9 +80,9 @@ open class RaytracedLight(
     var updateDirty = true
 
     @JvmField
-    val shadowMap = CubeShadowMap(
+    val shadowMap = ShadowMap.Cube(
         TEXTURE_SIZE,
-        GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
+        GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING,
         "Raytraced light shadow map at $pos"
     )
     var dynamicShadowMap: CubeMapTarget? = null
@@ -268,7 +268,7 @@ open class RaytracedLight(
                     AddressMode.CLAMP_TO_EDGE,
                     FilterMode.NEAREST,
                     FilterMode.NEAREST,
-                    false
+                    true
                 )
             )
             pass.setUniform(

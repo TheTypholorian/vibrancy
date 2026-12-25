@@ -8,13 +8,11 @@ import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRenderPasses;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.ext.RenderRegionExt;
-import net.typho.vibrancy.mixin.collection.DefaultChunkRendererAccessor;
 import net.typho.vibrancy.storage.BlockLightStorage;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,15 +30,21 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     @Shadow
     @Final
     private RenderSection[] sections;
+
     @Unique
     private BlockLightStorage vibrancy$blockLightStorage;
-
     @Unique
     private MultiDrawBatch vibrancy$skyLightShadowBatch;
     @Unique
     private MultiDrawBatch vibrancy$skyLightBatch;
     @Unique
+    private MultiDrawBatch vibrancy$skyLightTranslucentShadowBatch;
+    @Unique
+    private MultiDrawBatch vibrancy$skyLightTranslucentBatch;
+    @Unique
     private int vibrancy$skyLightBatchMask;
+    @Unique
+    private int vibrancy$skyLightTranslucentBatchMask;
 
     @Inject(
             method = "<init>",
@@ -50,6 +54,8 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
         vibrancy$blockLightStorage = new BlockLightStorage((RenderRegion) (Object) this);
         vibrancy$skyLightShadowBatch = MultiDrawBatch.newBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
         vibrancy$skyLightBatch = MultiDrawBatch.newBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
+        vibrancy$skyLightTranslucentShadowBatch = MultiDrawBatch.newBatch(Vibrancy.translucentPasses.size() * ModelQuadFacing.COUNT * 256);
+        vibrancy$skyLightTranslucentBatch = MultiDrawBatch.newBatch(Vibrancy.translucentPasses.size() * ModelQuadFacing.COUNT * 256);
     }
 
     @Override
@@ -62,8 +68,11 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             at = @At("TAIL")
     )
     private void clearAllCachedBatches(CallbackInfo ci) {
+        vibrancy$blockLightStorage.recollectAll();
         vibrancy$skyLightShadowBatch.clear();
         vibrancy$skyLightBatch.clear();
+        vibrancy$skyLightTranslucentShadowBatch.clear();
+        vibrancy$skyLightTranslucentBatch.clear();
     }
 
     @Inject(
@@ -74,6 +83,9 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
         if (Vibrancy.solidPasses.contains(pass)) {
             vibrancy$skyLightShadowBatch.clear();
             vibrancy$skyLightBatch.clear();
+        } else if (Vibrancy.translucentPasses.contains(pass)) {
+            vibrancy$skyLightTranslucentShadowBatch.clear();
+            vibrancy$skyLightTranslucentBatch.clear();
         }
     }
 
@@ -85,40 +97,21 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
         vibrancy$blockLightStorage.close();
         vibrancy$skyLightShadowBatch.delete();
         vibrancy$skyLightBatch.delete();
-    }
-
-    @Inject(
-            method = {"onGeometryBufferChange", "onGeometrySegmentChange"},
-            at = @At("TAIL")
-    )
-    private void onGeometryBufferChange(CallbackInfo ci) {
-        vibrancy$blockLightStorage.clearAllCachedBatches();
-        vibrancy$skyLightShadowBatch.clear();
-        vibrancy$skyLightBatch.clear();
-    }
-
-    @Inject(
-            method = {"onIndexBufferChange", "onIndexSegmentChange"},
-            at = @At("TAIL")
-    )
-    private void onIndexBufferChange(CallbackInfo ci) {
-        vibrancy$blockLightStorage.clearCachedBatchFor(DefaultTerrainRenderPasses.TRANSLUCENT);
-        // TODO clear sky light batches
+        vibrancy$skyLightTranslucentShadowBatch.delete();
+        vibrancy$skyLightTranslucentBatch.delete();
     }
 
     @Override
     public MultiDrawBatch vibrancy$getSkyLightShadowBatch(boolean translucent) {
-        if (translucent) {
-            throw new UnsupportedOperationException();
+        var batch = translucent ? vibrancy$skyLightTranslucentShadowBatch : vibrancy$skyLightShadowBatch;
+
+        if (batch.isFilled) {
+            return batch;
         }
 
-        if (vibrancy$skyLightShadowBatch.isFilled) {
-            return vibrancy$skyLightShadowBatch;
-        }
+        batch.isFilled = true;
 
-        vibrancy$skyLightShadowBatch.isFilled = true;
-
-        for (TerrainRenderPass pass : Vibrancy.solidPasses) {
+        for (TerrainRenderPass pass : (translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses)) {
             SectionRenderDataStorage storage = getStorage(pass);
 
             if (storage == null) {
@@ -134,29 +127,27 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
                 int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
 
                 if (mask != 0) {
-                    Vibrancy.addDrawCommands(vibrancy$skyLightShadowBatch, pMeshData, mask);
+                    Vibrancy.addDrawCommands(batch, pMeshData, mask);
                 }
             }
         }
 
-        return vibrancy$skyLightShadowBatch;
+        return batch;
     }
 
     @Override
     public MultiDrawBatch vibrancy$getSkyLightBatch(boolean translucent, int visMask) {
-        if (translucent) {
-            throw new UnsupportedOperationException();
+        var batch = translucent ? vibrancy$skyLightTranslucentBatch : vibrancy$skyLightBatch;
+
+        if ((translucent ? vibrancy$skyLightTranslucentBatchMask : vibrancy$skyLightBatchMask) == visMask && batch.isFilled) {
+            return batch;
         }
 
-        if (vibrancy$skyLightBatchMask == visMask && vibrancy$skyLightBatch.isFilled) {
-            return vibrancy$skyLightBatch;
-        }
-
-        vibrancy$skyLightBatch.isFilled = true;
+        batch.isFilled = true;
 
         BlockPos cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().blockPosition();
 
-        for (TerrainRenderPass pass : Vibrancy.solidPasses) {
+        for (TerrainRenderPass pass : (translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses)) {
             SectionRenderDataStorage storage = getStorage(pass);
 
             if (storage == null) {
@@ -179,13 +170,18 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
                 }
 
                 if (mask != 0) {
-                    Vibrancy.addDrawCommands(vibrancy$skyLightBatch, pMeshData, mask);
+                    Vibrancy.addDrawCommands(batch, pMeshData, mask);
                 }
             }
         }
 
-        vibrancy$skyLightBatchMask = visMask;
-        return vibrancy$skyLightBatch;
+        if (translucent) {
+            vibrancy$skyLightTranslucentBatchMask = visMask;
+        } else {
+            vibrancy$skyLightBatchMask = visMask;
+        }
+
+        return batch;
     }
 
     @Inject(

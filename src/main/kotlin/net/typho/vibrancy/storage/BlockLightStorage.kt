@@ -10,7 +10,6 @@ import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
-import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
@@ -56,17 +55,13 @@ class BlockLightStorage(
         subtleLights.clear()
     }
 
-    fun clearAllCachedBatches() {
+    fun recollectAll() {
         raytracedLights.forEach { [pos, light] ->
             light.collectDirty = true
         }
         subtleLights.forEach { [pos, section] ->
             section.collectDirty = true
         }
-    }
-
-    fun clearCachedBatchFor(pass: TerrainRenderPass) {
-        clearAllCachedBatches() // TODO
     }
 
     fun onSectionChanged(section: RenderSection) {
@@ -301,46 +296,49 @@ class BlockLightStorage(
         if (subtleLights.isNotEmpty()) {
             val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
             val indexBuffer = sequentialBuffer.getBuffer(subtleLights.values.maxOf { (if (translucent) it.translucentBatch else it.solidBatch).maxElementCount })
+            val resources = region.resources
 
-            RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-                { "Subtle lights" },
-                target.colorTextureView!!,
-                Optional.empty(),
-                target.depthTextureView!!,
-                OptionalDouble.empty()
-            ).use { pass ->
-                pass.setPipeline(VibrancyRenderPipelines.subtleLight)
-                context.setContext(pass, VibrancyRenderPipelines.subtleLight)
-                pass.bindTexture(
-                    "u_BlockTex",
-                    @Suppress("DEPRECATION")
-                    Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
-                    RenderSystem.getSamplerCache().getSampler(
-                        AddressMode.CLAMP_TO_EDGE,
-                        AddressMode.CLAMP_TO_EDGE,
-                        FilterMode.NEAREST,
-                        FilterMode.NEAREST,
-                        true
+            if (resources != null) {
+                RenderSystem.getDevice().createCommandEncoder().createRenderPass(
+                    { "Subtle lights" },
+                    target.colorTextureView!!,
+                    Optional.empty(),
+                    target.depthTextureView!!,
+                    OptionalDouble.empty()
+                ).use { pass ->
+                    pass.setPipeline(VibrancyRenderPipelines.subtleLight)
+                    context.setContext(pass, VibrancyRenderPipelines.subtleLight)
+                    pass.bindTexture(
+                        "u_BlockTex",
+                        @Suppress("DEPRECATION")
+                        Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
+                        RenderSystem.getSamplerCache().getSampler(
+                            AddressMode.CLAMP_TO_EDGE,
+                            AddressMode.CLAMP_TO_EDGE,
+                            FilterMode.NEAREST,
+                            FilterMode.NEAREST,
+                            true
+                        )
                     )
-                )
-                pass.setUniform(
-                    "u_Globals",
-                    (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
-                        .`vibrancy$uniformBufferManager`()
-                        .uniformBuffer
-                )
-                pass.setVertexBuffer(0, region.resources.geometryBuffer.slice())
-                pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
-                context.`vibrancy$world`(
-                    0,
-                    (region.originX - camera.intX) - camera.fracX,
-                    (region.originY - camera.intY) - camera.fracY,
-                    (region.originZ - camera.intZ) - camera.fracZ
-                )
+                    pass.setUniform(
+                        "u_Globals",
+                        (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor)
+                            .`vibrancy$uniformBufferManager`()
+                            .uniformBuffer
+                    )
+                    pass.setVertexBuffer(0, resources.geometryBuffer.slice())
+                    pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
+                    context.`vibrancy$world`(
+                        0,
+                        (region.originX - camera.intX) - camera.fracX,
+                        (region.originY - camera.intY) - camera.fracY,
+                        (region.originZ - camera.intZ) - camera.fracZ
+                    )
 
-                subtleLights.values.forEach {
-                    if (it.render(pass, viewport, context, translucent)) {
-                        subtleLightsRendered++
+                    subtleLights.values.forEach {
+                        if (it.render(pass, viewport, context, translucent)) {
+                            subtleLightsRendered++
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 #version 330 core
 
+#moj_import <vibrancy:fog.glsl>
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
 #moj_import <vibrancy:shadow_map.glsl>
@@ -9,15 +10,13 @@ in vec3 a_Normal;
 
 #ifdef VULKAN
 layout(push_constant) uniform PC {
-    uniform mat4 u_SkyMat;
-    uniform vec3 u_WorldOffset;
-    uniform vec3 u_LightOffset;
+    uniform mat4 u_SkyMatrix;
     uniform vec3 u_LightDir;
     uniform vec4 u_LightColor;
+    uniform vec3 u_LightOffset;
 };
 #else
-uniform mat4 u_SkyMat;
-uniform vec3 u_WorldOffset;
+uniform mat4 u_SkyMatrix;
 uniform vec3 u_LightOffset;
 #endif
 
@@ -25,6 +24,7 @@ out vec3 v_ShadowPosition;
 out vec2 v_TexCoord;
 out vec4 v_Color;
 out vec3 v_Normal;
+out vec2 v_FragDistance;
 
 uvec3 _get_relative_chunk_coord(uint pos) {
     // Packing scheme is defined by LocalSectionIndex
@@ -38,11 +38,12 @@ vec3 _get_draw_translation(uint pos) {
 void main() {
     _vert_init();
 
-    vec3 position = _vert_position + _get_draw_translation(_draw_id);
+    vec3 position = _vert_position + _get_draw_translation(_draw_id) + u_LightOffset;
 
-    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position + u_WorldOffset, 1.0);
-    v_ShadowPosition = (skyLightFisheye((u_SkyMat * vec4(position + u_LightOffset + a_Normal * 1e-3, 1.0)).xyz) + 1) * 0.5;
+    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
+    v_ShadowPosition = (skyLightFisheye((u_SkyMatrix * vec4(position + a_Normal * 1e-3, 1.0)).xyz) + 1) * 0.5;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
     v_Normal = a_Normal;
+    v_FragDistance = getFragDistance(position);
 }

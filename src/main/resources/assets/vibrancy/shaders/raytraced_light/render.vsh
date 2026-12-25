@@ -1,9 +1,9 @@
 #version 330 core
 
+#moj_import <vibrancy:fog.glsl>
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
 #moj_import <vibrancy:raytraced_light_info.glsl>
-#moj_import <vibrancy:clipping.glsl>
 
 in vec3 a_Normal;
 
@@ -22,6 +22,7 @@ out vec3 v_Position;
 out vec2 v_TexCoord;
 out vec4 v_Color;
 out vec3 v_Normal;
+out vec2 v_FragDistance;
 
 uvec3 _get_relative_chunk_coord(uint pos) {
     // Packing scheme is defined by LocalSectionIndex
@@ -36,10 +37,12 @@ void main() {
     _vert_init();
 
     vec3 translation = _get_draw_translation(_draw_id);
+    vec3 position = _vert_position + translation + u_WorldOffset;
 
-    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(_vert_position + u_WorldOffset + translation, 1.0);
+    gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
     v_Position = _vert_position + translation + u_RegionOffset - u_LightOffset + a_Normal * 1e-3; // TODO
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
     v_Normal = a_Normal;
+    v_FragDistance = getFragDistance(position);
 }

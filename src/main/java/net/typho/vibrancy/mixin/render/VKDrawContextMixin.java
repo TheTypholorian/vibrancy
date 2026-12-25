@@ -2,6 +2,7 @@ package net.typho.vibrancy.mixin.render;
 
 import net.caffeinemc.mods.sodium.client.gpu.device.context.VKDrawContext;
 import net.typho.vibrancy.ext.DrawContextExt;
+import org.joml.Matrix4fc;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.vulkan.VkCommandBuffer;
 import org.spongepowered.asm.mixin.Mixin;
@@ -62,6 +63,42 @@ public class VKDrawContextMixin implements DrawContextExt {
             memPutInt(memory + 20L, regionY);
             memPutInt(memory + 24L, regionZ);
             nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 28, memory);
+        }
+    }
+
+    @Override
+    public void vibrancy$skyMatrix(int offset, Matrix4fc matrix) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            long memory = stack.nmalloc(64);
+            matrix.get(memByteBuffer(memory, 64));
+            nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 64, memory);
+        }
+    }
+
+    @Override
+    public void vibrancy$lightOffset(int offset, float x, float y, float z) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            long memory = stack.nmalloc(12);
+            memPutFloat(memory, x);
+            memPutFloat(memory + 4L, y);
+            memPutFloat(memory + 8L, z);
+            nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 12, memory);
+        }
+    }
+
+    @Override
+    public void vibrancy$skyMatrixLightDirColor(int offset, Matrix4fc matrix, float dirX, float dirY, float dirZ, float red, float green, float blue, float alpha) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            long memory = stack.nmalloc(96);
+            matrix.get(memByteBuffer(memory, 64));
+            memPutFloat(memory + 64L, dirX);
+            memPutFloat(memory + 68L, dirY);
+            memPutFloat(memory + 72L, dirZ);
+            memPutFloat(memory + 80L, red);
+            memPutFloat(memory + 84L, green);
+            memPutFloat(memory + 88L, blue);
+            memPutFloat(memory + 92L, alpha);
+            nvkCmdPushConstants(cmdBuf, layout, VK_SHADER_STAGE_ALL, offset, 96, memory);
         }
     }
 }
