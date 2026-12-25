@@ -24,7 +24,7 @@ import org.lwjgl.vulkan.VkImageViewCreateInfo
 import java.nio.ByteBuffer
 
 class VkSubtleLightSection(
-    section: RenderSection
+    section: RenderSection?
 ) : SubtleLightSection(section) {
     @JvmField
     val device = (RenderSystem.getDevice() as GpuDeviceAccessor).`vibrancy$backend`() as VulkanDevice

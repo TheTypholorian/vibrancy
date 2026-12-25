@@ -18,7 +18,7 @@ import org.lwjgl.opengl.GL33.glBindSampler
 import java.nio.ByteBuffer
 
 open class GlSubtleLightSection(
-    section: RenderSection
+    section: RenderSection?
 ) : SubtleLightSection(section) {
     @JvmField
     val texture = glGenTextures()

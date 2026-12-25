@@ -1,5 +1,6 @@
 package net.typho.vibrancy.debug
 
+import com.mojang.blaze3d.GpuFormat
 import net.minecraft.ChatFormatting
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphicsExtractor
@@ -15,6 +16,7 @@ import net.minecraft.world.phys.HitResult
 import net.typho.vibrancy.SkyLight
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.storage.RaytracedLight
+import net.typho.vibrancy.storage.SubtleLightSection
 import net.typho.vibrancy.util.ShadowMap
 import org.joml.Vector3f
 import java.text.NumberFormat
@@ -42,14 +44,6 @@ object VibrancyDebugInfo : DebugScreenEntry {
         val numSubtleLights = allBlockLightStorages.sumOf { it.subtleLights.size }
         val numberFormat = NumberFormat.getInstance()
 
-        fun checkCount(type: String, `actual`: Int, expected: Int) {
-            if (actual == expected) {
-                displayer.addToGroup(group, "- $type: $actual")
-            } else {
-                displayer.addToGroup(group, "- ${ChatFormatting.RED}${ChatFormatting.BOLD}$type: $actual (Expected $expected! This is a problem, please report it)")
-            }
-        }
-
         displayer.addToGroup(group, "${ChatFormatting.BOLD}Vibrancy")
         displayer.addToGroup(group, "- Sections changed: ${Vibrancy.sectionsChangedThisFrame}")
         displayer.addToGroup(group, "- Draw calls: ${Vibrancy.drawCallsThisFrame}")
@@ -68,20 +62,29 @@ object VibrancyDebugInfo : DebugScreenEntry {
         displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.subtleLightsUpdated }} (avg. ${numberFormat.format(avgSubtleUpdates)})")
         displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.subtleLightsRendered }}/$numSubtleLights")
 
-        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Sky Light")
+        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory")
 
-        if (SkyLight.isRendered) {
-            // TODO
-        } else {
-            displayer.addToGroup(group, "- Not rendered")
+        fun checkCount(type: String, `actual`: Int, expected: Int) {
+            if (actual == expected) {
+                displayer.addToGroup(group, "- $type: $actual")
+            } else {
+                displayer.addToGroup(group, "- ${ChatFormatting.RED}${ChatFormatting.BOLD}$type: $actual (Expected $expected! This is a problem, please report it)")
+            }
         }
 
-        displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Memory Usage")
+        displayer.addToGroup(group, "Leak Detection")
+        checkCount("Raytraced lights", RaytracedLight.count, numBlockLights)
+        checkCount("Raytraced light batch groups", RaytracedLight.BatchGroup.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.batches.size } })
+        val blockShadowMaps = allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } }
+        val translucentShadowMaps = allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } }
+        checkCount("Shadow maps", ShadowMap.count, blockShadowMaps + SkyLight.NUM_SHADOW_MAPS)
+        checkCount("Translucent shadow maps", ShadowMap.translucentCount, translucentShadowMaps + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
+        checkCount("Subtle light sections", SubtleLightSection.count, allBlockLightStorages.sumOf { it.subtleLights.values.size })
 
-        checkCount("Block lights", RaytracedLight.count, numBlockLights)
-        checkCount("Block light batches", RaytracedLight.BatchGroup.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.batches.size } })
-        checkCount("Cube shadow maps", ShadowMap.count, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numShadowMaps } } + SkyLight.NUM_SHADOW_MAPS)
-        checkCount("Translucent Cube shadow map textures", ShadowMap.translucentCount, allBlockLightStorages.sumOf { it.raytracedLights.values.sumOf { it.numTranslucentShadowMaps } } + (if (SkyLight.shadowMap.translucent == null) 0 else 1))
+        displayer.addToGroup(group, "Used (these are estimates)")
+        displayer.addToGroup(group, "- ${"%,d".format(blockShadowMaps * RaytracedLight.TEXTURE_SIZE * RaytracedLight.TEXTURE_SIZE * 6 * GpuFormat.D32_FLOAT.blockSize())} bytes for raytraced light shadow maps")
+        displayer.addToGroup(group, "- ${"%,d".format(translucentShadowMaps * RaytracedLight.TRANSLUCENT_TEXTURE_SIZE * RaytracedLight.TRANSLUCENT_TEXTURE_SIZE * 6 * (GpuFormat.RGBA8_UNORM.blockSize() + GpuFormat.D32_FLOAT.blockSize()))} bytes for raytraced light translucent shadow maps")
+        displayer.addToGroup(group, "- ${"%,d".format(SubtleLightSection.count * SubtleLightSection.SIZE * SubtleLightSection.SIZE * SubtleLightSection.SIZE * GpuFormat.RGBA8_UNORM.blockSize())} bytes for subtle light 3D textures")
     }
 
     @JvmStatic

@@ -15,6 +15,10 @@ abstract class ShadowMap<T : RenderTarget>(
     @JvmField
     val height: Int,
     @JvmField
+    val translucentWidth: Int,
+    @JvmField
+    val translucentHeight: Int,
+    @JvmField
     val usage: Int,
     @JvmField
     val name: String
@@ -29,7 +33,7 @@ abstract class ShadowMap<T : RenderTarget>(
 
     protected abstract fun create(name: String, width: Int, height: Int, usage: Int, color: Boolean): T
 
-    fun translucentOrNew() = translucent ?: create("$name (translucent)", width, height, usage, true).also {
+    fun translucentOrNew() = translucent ?: create("$name (translucent)", translucentWidth, translucentHeight, usage, true).also {
         translucentCount++
         translucent = it
     }
@@ -43,9 +47,10 @@ abstract class ShadowMap<T : RenderTarget>(
 
     class Cube(
         width: Int,
+        translucentWidth: Int,
         usage: Int,
         name: String
-    ) : ShadowMap<CubeMapTarget>(width, width, usage or GpuTexture.USAGE_CUBEMAP_COMPATIBLE, name) {
+    ) : ShadowMap<CubeMapTarget>(width, width, translucentWidth, translucentWidth, usage or GpuTexture.USAGE_CUBEMAP_COMPATIBLE, name) {
         override fun create(name: String, width: Int, height: Int, usage: Int, color: Boolean): CubeMapTarget {
             return CubeMapTarget(
                 name,
@@ -61,9 +66,11 @@ abstract class ShadowMap<T : RenderTarget>(
     class Flat(
         width: Int,
         height: Int,
+        translucentWidth: Int,
+        translucentHeight: Int,
         usage: Int,
         name: String
-    ) : ShadowMap<VibrancyTextureTarget>(width, height, usage, name) {
+    ) : ShadowMap<VibrancyTextureTarget>(width, height, translucentWidth, translucentHeight, usage, name) {
         override fun create(name: String, width: Int, height: Int, usage: Int, color: Boolean): VibrancyTextureTarget {
             return VibrancyTextureTarget(
                 name,
@@ -86,7 +93,7 @@ abstract class ShadowMap<T : RenderTarget>(
         @JvmField
         val empty = CubeMapTarget(
             "Empty point light shadow map",
-            RaytracedLight.TEXTURE_SIZE,
+            1,
             true,
             true,
             GpuFormat.RGBA8_UNORM,

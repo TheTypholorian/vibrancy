@@ -5,9 +5,9 @@ import com.mojang.blaze3d.pipeline.RenderTarget
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
-import net.caffeinemc.mods.sodium.client.gpu.device.backend.DrawBackend
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
+import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
@@ -21,6 +21,7 @@ import net.typho.vibrancy.BlockLightType
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.VibrancyRenderPipelines
 import net.typho.vibrancy.ext.DrawContextExt
+import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.SodiumWorldRendererAccessor
 import net.typho.vibrancy.storage.EntityBuffer.maxElementCount
 import org.joml.Vector3i
@@ -82,9 +83,9 @@ class BlockLightStorage(
 
             @Suppress("SENSELESS_COMPARISON")
             if (chunk != null) {
-                val yIndex = chunk.getSectionIndexFromSectionY(section.chunkY)
+                val yIndex = level.getSectionIndexFromSectionY(section.chunkY)
 
-                if (yIndex in chunk.sections.indices) {
+                if (yIndex >= 0 && yIndex <= chunk.highestFilledSectionIndex) {
                     val chunkSection = chunk.getSection(yIndex)
 
                     if (chunkSection != null) {
@@ -114,7 +115,6 @@ class BlockLightStorage(
                             } else BlockLightType.Raytraced.registry[state]!!.second(level, pos, state)
                         }
 
-                        // TODO check neighbors
                         if (chunkSection.maybeHas { BlockLightType.Subtle.registry.containsKey(it) }) {
                             val light = subtleLights[section.position]
 
@@ -123,11 +123,7 @@ class BlockLightStorage(
                                     light.section = section
                                 }
                             } else {
-                                subtleLights[section.position] = when (DrawBackend.BACKEND) {
-                                    DrawBackend.OPENGL -> GlSubtleLightSection(section)
-                                    DrawBackend.VK_MULTIDRAW, DrawBackend.VK_INDIRECT -> VkSubtleLightSection(section)
-                                    else -> throw IllegalStateException()
-                                }
+                                subtleLights[section.position] = SubtleLightSection.create(section)
                             }
                         }
                     }
@@ -148,17 +144,17 @@ class BlockLightStorage(
             }
         }
 
-        val sectionRangeX = (section.chunkX - 1)..(section.chunkX + 1)
-        val sectionRangeY = (section.chunkY - 1)..(section.chunkY + 1)
-        val sectionRangeZ = (section.chunkZ - 1)..(section.chunkZ + 1)
+        val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
 
-        for (x in sectionRangeX) {
-            for (y in sectionRangeY) {
-                for (z in sectionRangeZ) {
-                    subtleLights[SectionPos.of(x, y, z)]?.let {
-                        it.collectDirty = true
-                        it.updateDirty = true
+        for (x in (section.chunkX - 1).coerceAtLeast(region.chunkX)..(section.chunkX + 1).coerceAtMost(region.chunkX + RenderRegion.REGION_WIDTH - 1)) {
+            for (y in (section.chunkY - 1).coerceAtLeast(region.chunkY)..(section.chunkY + 1).coerceAtMost(region.chunkY + RenderRegion.REGION_HEIGHT - 1)) {
+                for (z in (section.chunkZ - 1).coerceAtLeast(region.chunkZ)..(section.chunkZ + 1).coerceAtMost(region.chunkZ + RenderRegion.REGION_LENGTH - 1)) {
+                    val section = subtleLights.computeIfAbsent(SectionPos.of(x, y, z)) {
+                        val section = (sectionManager.regions.getForChunk(x, y, z) as RenderRegionAccessor?)?.`vibrancy$sections`()?.get(LocalSectionIndex.pack(x, y, z))
+                        SubtleLightSection.create(section)
                     }
+                    section.collectDirty = true
+                    section.updateDirty = true
                 }
             }
         }
@@ -173,9 +169,24 @@ class BlockLightStorage(
         lightsCollected = 0
         lightsUpdated = 0
 
+        var anyRaytracedDirty = false
+
         for (light in raytracedLights.values) {
             if (light.isEnabled()) {
-                if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < (32 * 32) /* TODO */) {
+                if (light.collectDirty) {
+                    light.collect()
+                    light.collectDirty = false
+                    light.numCollects++
+                    lightsCollected++
+                }
+
+                anyRaytracedDirty = anyRaytracedDirty or light.updateDirty
+            }
+        }
+
+        for (light in raytracedLights.values) {
+            if (light.isEnabled()) {
+                if (Vector3i.distanceSquared(camera.intX, camera.intY, camera.intZ, light.pos.x, light.pos.y, light.pos.z) < 32 * 32 /* TODO */) {
                     if (light.isShadowMapPersistentlyDirty()) {
                         light.updateShadowMap(context)
                         lightsUpdated++
@@ -191,21 +202,15 @@ class BlockLightStorage(
             }
         }
 
-        for (light in raytracedLights.values) {
-            if (light.isEnabled()) {
-                if (light.collectDirty) {
-                    light.collect()
-                    light.collectDirty = false
-                    light.numCollects++
-                    lightsCollected++
-                }
+        if (anyRaytracedDirty) {
+            val cameraPos = BlockPos(camera.intX, camera.intY, camera.intZ)
+            val light = raytracedLights.filterValues { it.updateDirty }.entries.minByOrNull { entry -> entry.key.distSqr(cameraPos) }
 
-                if (light.updateDirty) {
-                    light.updateShadowMap(context)
-                    lightsUpdated++
-                    light.updateDirty = false
-                    light.numUpdates++
-                }
+            if (light != null) {
+                light.value.updateShadowMap(context)
+                light.value.updateDirty = false
+                light.value.numUpdates++
+                lightsUpdated++
             }
         }
 
@@ -213,19 +218,39 @@ class BlockLightStorage(
         subtleLightsCollected = 0
         subtleLightsUpdated = 0
 
-        subtleLights.values.forEach { section ->
-            if (section.collectDirty) {
-                section.collect()
+        var anySubtleDirty = false
+
+        subtleLights.values.removeIf {
+            if (!it.updateDirty && !it.hasLight) {
+                it.close()
+                true
+            } else {
+                false
+            }
+        }
+
+        for (section in subtleLights.values) {
+            if (section.collectDirty && section.collect()) {
                 section.collectDirty = false
                 section.numCollects++
                 subtleLightsCollected++
             }
 
-            if (section.updateDirty) {
-                section.update()
-                section.updateDirty = false
-                section.numUpdates++
-                subtleLightsUpdated++
+            anySubtleDirty = anySubtleDirty or section.updateDirty
+        }
+
+        if (anySubtleDirty) {
+            val cameraSection = SectionPos.of(SectionPos.blockToSectionCoord(camera.intX), SectionPos.blockToSectionCoord(camera.intY), SectionPos.blockToSectionCoord(camera.intZ))
+            val sections = subtleLights.filterValues { it.updateDirty }.entries.sortedBy { entry -> entry.key.distSqr(cameraSection) }
+
+            for ([pos, section] in sections) {
+                if (section.update()) {
+                    section.updateDirty = false
+                    section.numUpdates++
+                    subtleLightsUpdated++
+
+                    break // reduce lag by only updating at most one per region per frame
+                }
             }
         }
 
@@ -262,7 +287,7 @@ class BlockLightStorage(
                     pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                     raytracedLights.values.forEach {
-                        if (it.dynamic.isNotEmpty() && it.render(pass, camera, viewport, context, translucent)) {
+                        if (it.render(pass, camera, viewport, context, translucent, true)) {
                             lightsRendered++
                         }
                     }
@@ -285,7 +310,7 @@ class BlockLightStorage(
                     pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                     raytracedLights.values.forEach {
-                        if (it.dynamic.isEmpty() && it.render(pass, camera, viewport, context, translucent)) {
+                        if (it.render(pass, camera, viewport, context, translucent, false)) {
                             lightsRendered++
                         }
                     }
@@ -354,7 +379,7 @@ class BlockLightStorage(
     fun renderDynamic(camera: CameraTransform, target: RenderTarget, viewport: Viewport, context: DrawContext) {
         if (raytracedLights.values.any { it.dynamic.isNotEmpty() }) {
             val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
-            val indexBuffer = sequentialBuffer.getBuffer(raytracedLights.values.maxOf { it.dynamic.maxElementCount }) // TODO
+            val indexBuffer = sequentialBuffer.getBuffer(raytracedLights.values.maxOf { it.dynamic.maxElementCount })
 
             RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 { "Raytraced lights on entities" },

@@ -63,7 +63,14 @@ open class RaytracedLight(
     companion object {
         const val HIGH_QUALITY_RADIUS = 9
         const val TEXTURE_SIZE = HIGH_QUALITY_RADIUS * 16
-        const val MAX_LIGHT_RADIUS = 16 // TODO
+
+        const val DYNAMIC_HIGH_QUALITY_RADIUS = 5
+        const val DYNAMIC_TEXTURE_SIZE = DYNAMIC_HIGH_QUALITY_RADIUS * 16
+
+        const val TRANSLUCENT_HIGH_QUALITY_RADIUS = 3
+        const val TRANSLUCENT_TEXTURE_SIZE = TRANSLUCENT_HIGH_QUALITY_RADIUS * 16
+
+        const val MAX_LIGHT_RADIUS = 16
 
         var count = 0
             private set
@@ -84,6 +91,7 @@ open class RaytracedLight(
     @JvmField
     val shadowMap = ShadowMap.Cube(
         TEXTURE_SIZE,
+        TRANSLUCENT_TEXTURE_SIZE,
         GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING,
         "Raytraced light shadow map at $pos"
     )
@@ -294,7 +302,7 @@ open class RaytracedLight(
         if (dynamic.isNotEmpty()) {
             val dynamicShadowMap = dynamicShadowMap ?: CubeMapTarget(
                 "Raytraced light dynamic shadow map at $pos",
-                TEXTURE_SIZE,
+                DYNAMIC_TEXTURE_SIZE,
                 false,
                 true,
                 GpuFormat.RGBA8_UNORM,
@@ -389,10 +397,14 @@ open class RaytracedLight(
         }
     }
 
-    open fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext, translucent: Boolean): Boolean {
+    open fun render(pass: RenderPass, camera: CameraTransform, viewport: Viewport, context: DrawContext, translucent: Boolean, dynamic: Boolean): Boolean {
         context as DrawContextExt
 
         if (isCulled(viewport)) {
+            return false
+        }
+
+        if (dynamic != (this.dynamic.isNotEmpty() && dynamicShadowMap != null)) {
             return false
         }
 
@@ -402,18 +414,16 @@ open class RaytracedLight(
         val shadowSampler = RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE,
             AddressMode.CLAMP_TO_EDGE,
-            FilterMode.LINEAR, // TODO
+            FilterMode.LINEAR,
             FilterMode.LINEAR,
             true
         )
 
         shadowMap.bind(pass, "u_ShadowMap", shadowSampler)
 
-        if (dynamic.isNotEmpty()) {
+        if (dynamic) {
             pass.bindTexture("u_DynamicShadowMap", dynamicShadowMap!!.depthTextureView!!, shadowSampler)
         }
-
-        // TODO translucent dynamic shadows
 
         context.`vibrancy$camera`(
             0,
@@ -449,7 +459,7 @@ open class RaytracedLight(
     open fun collectDynamic(viewport: Viewport) {
         dynamic = listOf()
 
-        if (viewport.blockCoord.distSqr(pos) > (32 * 32)) { // TODO
+        if (viewport.blockCoord.distSqr(pos) > 32 * 32) { // TODO
             return
         }
 
@@ -476,6 +486,8 @@ open class RaytracedLight(
             return
         }
 
+        val dynamicShadowMap = dynamicShadowMap ?: return
+
         val dynamic = dynamic.filter { it.isVisible }.bake()
 
         if (dynamic.batches.isEmpty()) {
@@ -485,7 +497,7 @@ open class RaytracedLight(
         val shadowSampler = RenderSystem.getSamplerCache().getSampler(
             AddressMode.CLAMP_TO_EDGE,
             AddressMode.CLAMP_TO_EDGE,
-            FilterMode.LINEAR, // TODO
+            FilterMode.LINEAR,
             FilterMode.LINEAR,
             true
         )
@@ -498,7 +510,7 @@ open class RaytracedLight(
         )
 
         shadowMap.bind(pass, "u_ShadowMap", shadowSampler)
-        pass.bindTexture("u_DynamicShadowMap", dynamicShadowMap!!.depthTextureView!!, shadowSampler)
+        pass.bindTexture("u_DynamicShadowMap", dynamicShadowMap.depthTextureView!!, shadowSampler)
 
         context.`vibrancy$camera`(
             0,

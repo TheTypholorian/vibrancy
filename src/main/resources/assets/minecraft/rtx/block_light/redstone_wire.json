@@ -1,0 +1,110 @@
+{
+  "type": "vibrancy:subtle",
+  "color": "#BD2008",
+  "enabled": {
+    "default": true,
+    "entries": [
+      {
+        "matches": {
+          "power": "0"
+        },
+        "value": false
+      }
+    ]
+  },
+  "brightness": {
+    "default": 1,
+    "entries": [
+      {
+        "matches": {
+          "power": "1"
+        },
+        "value": 0.066
+      },
+      {
+        "matches": {
+          "power": "2"
+        },
+        "value": 0.133
+      },
+      {
+        "matches": {
+          "power": "3"
+        },
+        "value": 0.2
+      },
+      {
+        "matches": {
+          "power": "4"
+        },
+        "value": 0.266
+      },
+      {
+        "matches": {
+          "power": "5"
+        },
+        "value": 0.333
+      },
+      {
+        "matches": {
+          "power": "6"
+        },
+        "value": 0.4
+      },
+      {
+        "matches": {
+          "power": "7"
+        },
+        "value": 0.466
+      },
+      {
+        "matches": {
+          "power": "8"
+        },
+        "value": 0.533
+      },
+      {
+        "matches": {
+          "power": "9"
+        },
+        "value": 0.6
+      },
+      {
+        "matches": {
+          "power": "10"
+        },
+        "value": 0.666
+      },
+      {
+        "matches": {
+          "power": "11"
+        },
+        "value": 0.733
+      },
+      {
+        "matches": {
+          "power": "12"
+        },
+        "value": 0.8
+      },
+      {
+        "matches": {
+          "power": "13"
+        },
+        "value": 0.866
+      },
+      {
+        "matches": {
+          "power": "14"
+        },
+        "value": 0.933
+      },
+      {
+        "matches": {
+          "power": "15"
+        },
+        "value": 1
+      }
+    ]
+  }
+}

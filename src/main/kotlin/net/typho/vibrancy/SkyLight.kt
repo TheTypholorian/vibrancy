@@ -38,11 +38,14 @@ import kotlin.math.sin
 
 object SkyLight : AutoCloseable {
     const val TEXTURE_SIZE = 4096
+    const val TRANSLUCENT_TEXTURE_SIZE = 1024
 
     @JvmField
     val shadowMap = ShadowMap.Flat(
         TEXTURE_SIZE,
         TEXTURE_SIZE,
+        TRANSLUCENT_TEXTURE_SIZE,
+        TRANSLUCENT_TEXTURE_SIZE,
         GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
         "Sky light shadow map"
     )
@@ -290,10 +293,10 @@ object SkyLight : AutoCloseable {
             return
         }
 
-        var visMask = ModelQuadFacing.UNASSIGNED.ordinal
-        visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
-        visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
-        visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Z).ordinal
+        var visMask = 1 shl ModelQuadFacing.UNASSIGNED.ordinal
+        visMask = visMask or (1 shl (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal)
+        visMask = visMask or (1 shl (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal)
+        visMask = visMask or (1 shl (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Z).ordinal)
 
         val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
         val indexBuffer = sequentialBuffer.getBuffer(renderLists.iterator().asSequence().maxOf {

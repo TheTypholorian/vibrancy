@@ -5,6 +5,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
 import com.mojang.blaze3d.textures.GpuSampler
+import net.caffeinemc.mods.sodium.client.gpu.device.backend.DrawBackend
 import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing
@@ -23,13 +24,20 @@ import java.nio.ByteOrder
 
 abstract class SubtleLightSection(
     @JvmField
-    var section: RenderSection
+    var section: RenderSection?
 ) : AutoCloseable {
     companion object {
         const val SIZE = SectionPos.SECTION_SIZE + 2 // padding
 
         var count = 0
             private set
+
+        @JvmStatic
+        fun create(section: RenderSection?) = when (DrawBackend.BACKEND) {
+            DrawBackend.OPENGL -> GlSubtleLightSection(section)
+            DrawBackend.VK_MULTIDRAW, DrawBackend.VK_INDIRECT -> VkSubtleLightSection(section)
+            else -> throw IllegalStateException()
+        }
     }
 
     @JvmField
@@ -40,6 +48,8 @@ abstract class SubtleLightSection(
     var collectDirty = true
     @JvmField
     var updateDirty = true
+    @JvmField
+    var hasLight = false
 
     // debug info
     @JvmField
@@ -56,9 +66,11 @@ abstract class SubtleLightSection(
         solidBatch.delete()
     }
 
-    fun collect() {
+    fun collect(): Boolean {
         solidBatch.clear()
         translucentBatch.clear()
+
+        val section = section ?: return false
 
         for (pass in Vibrancy.solidPasses) {
             val storage = section.region.getStorage(pass) ?: continue
@@ -79,11 +91,14 @@ abstract class SubtleLightSection(
                 Vibrancy.addDrawCommands(translucentBatch, pMeshData, mask)
             }
         }
+
+        return true
     }
 
     protected abstract fun upload(data: ByteBuffer)
 
-    fun update() {
+    fun update(): Boolean {
+        val section = section ?: return false
         val level = Minecraft.getInstance().level!!
         val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 4)
         data.order(ByteOrder.nativeOrder())
@@ -105,6 +120,8 @@ abstract class SubtleLightSection(
             }
         }
 
+        hasLight = false
+
         repeat(SIZE) { x ->
             val xSectionIndex = ((x + 15) shr 4) * 9
 
@@ -122,18 +139,30 @@ abstract class SubtleLightSection(
                         data.put(index + 1, ARGB.green(info.color).toByte())
                         data.put(index + 2, ARGB.blue(info.color).toByte())
                         data.put(index + 3, 255.toByte())
+                        hasLight = true
                     }
                 }
             }
         }
 
-        upload(data)
+        // if it doesn't have light it's going to be destroyed so don't bother uploading
+        if (hasLight) {
+            upload(data)
+        }
+
+        return true
     }
 
     protected abstract fun bind(pass: RenderPass, name: String, sampler: GpuSampler)
 
-    fun render(pass: RenderPass, viewport: Viewport, context: DrawContext, translucent: Boolean /* TODO */): Boolean {
+    fun render(pass: RenderPass, viewport: Viewport, context: DrawContext, translucent: Boolean): Boolean {
+        val section = section ?: return false
+
         if (!section.isVisible(viewport)) {
+            return false
+        }
+
+        if (!hasLight) {
             return false
         }
 
