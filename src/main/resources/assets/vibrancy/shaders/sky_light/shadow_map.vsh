@@ -4,6 +4,7 @@
 #moj_import <vibrancy:sky_light.glsl>
 #moj_import <sodium:globals.glsl>
 #moj_import <sodium:chunk_vertex.glsl>
+#moj_import <sodium:chunk_material.glsl>
 #moj_import <vibrancy:clipping.glsl>
 
 in vec3 a_Normal;
@@ -18,9 +19,12 @@ uniform mat4 u_SkyMatrix;
 uniform vec3 u_LightOffset;
 #endif
 
+flat out float v_AlphaCutoff;
 flat out uint v_Material;
 out vec2 v_TexCoord;
+#ifndef DEPTH_ONLY
 out vec4 v_Color;
+#endif
 
 uvec3 _get_relative_chunk_coord(uint pos) {
     // Packing scheme is defined by LocalSectionIndex
@@ -37,7 +41,9 @@ void main() {
     vec4 coords = u_SkyMatrix * vec4(_vert_position + _get_draw_translation(_draw_id) + u_LightOffset, 1.0);
     gl_Position = vec4(skyLightFisheye(coords.xyz), 1);
     gl_Position.z = convertSignedDepth(gl_Position.z);
-    v_Material = _material_params;
+    v_AlphaCutoff = _material_alpha_cutoff(_material_params);
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
+    #ifndef DEPTH_ONLY
     v_Color = _vert_color;
+    #endif
 }

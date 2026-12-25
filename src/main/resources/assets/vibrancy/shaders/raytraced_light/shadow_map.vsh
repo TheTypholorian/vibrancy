@@ -15,7 +15,9 @@ uniform ivec3 u_RegionOffset;
 
 flat out float v_AlphaCutoff;
 out vec2 v_TexCoord;
+#ifndef DEPTH_ONLY
 out vec4 v_Color;
+#endif
 
 uvec3 _get_relative_chunk_coord(uint pos) {
     // Packing scheme is defined by LocalSectionIndex
@@ -34,5 +36,7 @@ void main() {
     gl_Position = vec4(dir, 0.0);
     v_AlphaCutoff = _material_alpha_cutoff(_material_params);
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
+    #ifndef DEPTH_ONLY
     v_Color = _vert_color;
+    #endif
 }

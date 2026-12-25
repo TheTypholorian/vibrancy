@@ -15,6 +15,7 @@ import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
 import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
@@ -26,6 +27,7 @@ import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
+import net.minecraft.world.level.CardinalLighting
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
@@ -57,6 +59,9 @@ object Vibrancy : ClientModInitializer {
     val materialAtlasId = id("blocks/material")
 
     val drawContext by lazy { DrawContext.create() }
+
+    @JvmField
+    val endCardinalLighting = CardinalLighting(0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f)
 
     val emptyTexture by lazy {
         RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(
@@ -197,8 +202,11 @@ object Vibrancy : ClientModInitializer {
             sectionsChangedThisFrame = 0
             drawCallsThisFrame = 0
             EntityBuffer.clear()
+        }
+        LevelExtractionEvents.END_EXTRACTION.register {
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
             allBlockLightStorages().forEach { it.collectDynamic(viewport) }
+            SkyLight.collectDynamic(viewport)
         }
         LevelRenderEvents.END_MAIN.register {
             VibrancyDebugInfo.selectedLight = null

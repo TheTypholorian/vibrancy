@@ -17,7 +17,9 @@ uniform vec3 u_CameraPos;
 
 flat out float v_AlphaCutoff;
 out vec2 v_TexCoord;
+#ifndef DEPTH_ONLY
 out vec4 v_Color;
+#endif
 
 void main() {
     vec3 dir = Position + u_CameraPos - u_LightOffset;
@@ -25,5 +27,7 @@ void main() {
     gl_Position = vec4(dir, 0.0);
     v_AlphaCutoff = 0.1;
     v_TexCoord = UV0;
+    #ifndef DEPTH_ONLY
     v_Color = Color;
+    #endif
 }

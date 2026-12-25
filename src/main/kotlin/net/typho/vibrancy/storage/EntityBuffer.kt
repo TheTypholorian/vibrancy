@@ -441,6 +441,7 @@ object EntityBuffer : AutoCloseable {
         return Instance(batches, isVisible)
     }
 
+    // still has frustum culling even though it doesnt take a Viewport
     @JvmStatic
     fun getOrRender(entity: Entity): Instance? {
         return entities.computeIfAbsent(entity) { entity ->

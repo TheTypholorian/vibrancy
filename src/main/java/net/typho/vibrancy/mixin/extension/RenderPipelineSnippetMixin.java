@@ -13,6 +13,8 @@ import java.util.Optional;
 public class RenderPipelineSnippetMixin implements RenderPipelineExt.Snippet {
     @Unique
     private Optional<Identifier> vibrancy$geometryShader;
+    @Unique
+    private boolean vibrancy$depthOnly;
 
     @Override
     public Optional<Identifier> vibrancy$geometryShader() {
@@ -22,5 +24,15 @@ public class RenderPipelineSnippetMixin implements RenderPipelineExt.Snippet {
     @Override
     public void vibrancy$geometryShader(Optional<Identifier> shader) {
         vibrancy$geometryShader = shader;
+    }
+
+    @Override
+    public boolean vibrancy$depthOnly() {
+        return vibrancy$depthOnly;
+    }
+
+    @Override
+    public void vibrancy$withDepthOnly() {
+        vibrancy$depthOnly = true;
     }
 }

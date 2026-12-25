@@ -10,6 +10,8 @@ import net.typho.vibrancy.ThreadLocals
 open class CubeMapTarget(
     label: String?,
     width: Int,
+    @JvmField
+    val useColor: Boolean,
     useDepth: Boolean,
     colorFormat: GpuFormat,
     @JvmField
@@ -60,15 +62,17 @@ open class CubeMapTarget(
                 }
             }
 
-            colorTexture = device.createTexture({ "$label / Color" }, usage, format, width, height, 6, 1)
-            colorTextureView = device.createTextureView(colorTexture!!)
+            if (useColor) {
+                colorTexture = device.createTexture({ "$label / Color" }, usage, format, width, height, 6, 1)
+                colorTextureView = device.createTextureView(colorTexture!!)
 
-            if (colorTextureView is VulkanGpuTextureView) {
-                ThreadLocals.vkCreating2DArrayTextureView.set(Unit)
-                colorTextureRenderView = device.createTextureView(colorTexture!!)
-                ThreadLocals.vkCreating2DArrayTextureView.remove()
-            } else {
-                colorTextureRenderView = colorTextureView
+                if (colorTextureView is VulkanGpuTextureView) {
+                    ThreadLocals.vkCreating2DArrayTextureView.set(Unit)
+                    colorTextureRenderView = device.createTextureView(colorTexture!!)
+                    ThreadLocals.vkCreating2DArrayTextureView.remove()
+                } else {
+                    colorTextureRenderView = colorTextureView
+                }
             }
         } else {
             throw IllegalArgumentException("Texture target ${width}x${height} size out of bounds (max. size: $maxTextureSize)")

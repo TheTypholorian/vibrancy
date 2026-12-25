@@ -12,7 +12,6 @@ import net.caffeinemc.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.ext.RenderRegionExt;
 import net.typho.vibrancy.storage.BlockLightStorage;
@@ -23,6 +22,9 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+import java.util.HashMap;
+import java.util.Map;
 
 @Mixin(RenderRegion.class)
 public abstract class RenderRegionMixin implements RenderRegionExt {
@@ -44,18 +46,15 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
 
     @Unique
     private BlockLightStorage vibrancy$blockLightStorage;
+
+    private static class SkyLightBatches {
+        private final MultiDrawBatch batch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * 256);
+        private final MultiDrawBatch shadowBatch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * 256);
+        private int mask;
+    }
+
     @Unique
-    private MultiDrawBatch vibrancy$skyLightShadowBatch;
-    @Unique
-    private MultiDrawBatch vibrancy$skyLightBatch;
-    @Unique
-    private MultiDrawBatch vibrancy$skyLightTranslucentShadowBatch;
-    @Unique
-    private MultiDrawBatch vibrancy$skyLightTranslucentBatch;
-    @Unique
-    private int vibrancy$skyLightBatchMask;
-    @Unique
-    private int vibrancy$skyLightTranslucentBatchMask;
+    private final Map<TerrainRenderPass, SkyLightBatches> vibrancy$skyLightBatches = new HashMap<>();
 
     @Inject(
             method = "<init>",
@@ -63,10 +62,6 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     )
     private void init(int x, int y, int z, ArenaAggregator arenaAggregator, CallbackInfo ci) {
         vibrancy$blockLightStorage = new BlockLightStorage((RenderRegion) (Object) this);
-        vibrancy$skyLightShadowBatch = MultiDrawBatch.newBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
-        vibrancy$skyLightBatch = MultiDrawBatch.newBatch(Vibrancy.solidPasses.size() * ModelQuadFacing.COUNT * 256);
-        vibrancy$skyLightTranslucentShadowBatch = MultiDrawBatch.newBatch(Vibrancy.translucentPasses.size() * ModelQuadFacing.COUNT * 256);
-        vibrancy$skyLightTranslucentBatch = MultiDrawBatch.newBatch(Vibrancy.translucentPasses.size() * ModelQuadFacing.COUNT * 256);
     }
 
     @Override
@@ -79,10 +74,10 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             at = @At("TAIL")
     )
     private void clearAllCachedBatches(CallbackInfo ci) {
-        vibrancy$skyLightShadowBatch.clear();
-        vibrancy$skyLightBatch.clear();
-        vibrancy$skyLightTranslucentShadowBatch.clear();
-        vibrancy$skyLightTranslucentBatch.clear();
+        vibrancy$skyLightBatches.values().forEach(batches -> {
+            batches.batch.clear();
+            batches.shadowBatch.clear();
+        });
     }
 
     @Inject(
@@ -98,12 +93,12 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             at = @At("TAIL")
     )
     private void clearCachedBatchFor(TerrainRenderPass pass, CallbackInfo ci) {
-        if (Vibrancy.solidPasses.contains(pass)) {
-            vibrancy$skyLightShadowBatch.clear();
-            vibrancy$skyLightBatch.clear();
-        } else if (Vibrancy.translucentPasses.contains(pass)) {
-            vibrancy$skyLightTranslucentShadowBatch.clear();
-            vibrancy$skyLightTranslucentBatch.clear();
+        var batch = vibrancy$skyLightBatches.get(pass);
+
+        if (batch != null) {
+            batch.batch.clear();
+            batch.shadowBatch.clear();
+            batch.mask = 0;
         }
     }
 
@@ -113,15 +108,16 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     )
     private void delete(CallbackInfo ci) {
         vibrancy$blockLightStorage.close();
-        vibrancy$skyLightShadowBatch.delete();
-        vibrancy$skyLightBatch.delete();
-        vibrancy$skyLightTranslucentShadowBatch.delete();
-        vibrancy$skyLightTranslucentBatch.delete();
+        vibrancy$skyLightBatches.values().forEach(batches -> {
+            batches.batch.delete();
+            batches.shadowBatch.delete();
+        });
+        vibrancy$skyLightBatches.clear();
     }
 
     @Override
-    public MultiDrawBatch vibrancy$getSkyLightShadowBatch(boolean translucent) {
-        var batch = translucent ? vibrancy$skyLightTranslucentShadowBatch : vibrancy$skyLightShadowBatch;
+    public MultiDrawBatch vibrancy$getSkyLightShadowBatch(TerrainRenderPass pass) {
+        var batch = vibrancy$skyLightBatches.computeIfAbsent(pass, key -> new SkyLightBatches()).shadowBatch;
 
         if (batch.isFilled) {
             return batch;
@@ -130,24 +126,22 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
         batch.clear();
         batch.isFilled = true;
 
-        for (TerrainRenderPass pass : (translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses)) {
-            SectionRenderDataStorage storage = getStorage(pass);
+        SectionRenderDataStorage storage = getStorage(pass);
 
-            if (storage == null) {
+        if (storage == null) {
+            return batch;
+        }
+
+        for (RenderSection section : sections) {
+            if (section == null || section.isInvisible()) {
                 continue;
             }
 
-            for (RenderSection section : sections) {
-                if (section == null || section.isInvisible()) {
-                    continue;
-                }
+            long pMeshData = storage.getDataPointer(section.getSectionIndex());
+            int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
 
-                long pMeshData = storage.getDataPointer(section.getSectionIndex());
-                int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
-
-                if (mask != 0) {
-                    Vibrancy.addDrawCommands(batch, pMeshData, mask);
-                }
+            if (mask != 0) {
+                Vibrancy.addDrawCommands(batch, pMeshData, mask);
             }
         }
 
@@ -155,10 +149,11 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     }
 
     @Override
-    public MultiDrawBatch vibrancy$getSkyLightBatch(boolean translucent, int visMask, ChunkRenderList renderList) {
-        var batch = translucent ? vibrancy$skyLightTranslucentBatch : vibrancy$skyLightBatch;
+    public MultiDrawBatch vibrancy$getSkyLightBatch(TerrainRenderPass pass, int visMask, ChunkRenderList renderList) {
+        var batches = vibrancy$skyLightBatches.computeIfAbsent(pass, key -> new SkyLightBatches());
+        var batch = batches.batch;
 
-        if ((translucent ? vibrancy$skyLightTranslucentBatchMask : vibrancy$skyLightBatchMask) == visMask && batch.isFilled) {
+        if (batches.mask == visMask && batch.isFilled) {
             return batch;
         }
 
@@ -171,46 +166,38 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             return batch;
         }
 
-        var passes = translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses;
         var cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().blockPosition();
 
         while (iterator.hasNext()) {
             int sectionIndex = iterator.nextByteAsInt();
+            SectionRenderDataStorage storage = getStorage(pass);
 
-            for (TerrainRenderPass pass : passes) {
-                SectionRenderDataStorage storage = getStorage(pass);
+            if (storage == null) {
+                continue;
+            }
 
-                if (storage == null) {
-                    continue;
-                }
+            boolean useCulling = !(pass.isTranslucent() || pass.supportsFragmentDiscard());
+            long pMeshData = storage.getDataPointer(sectionIndex);
+            int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
 
-                boolean useCulling = !(pass.isTranslucent() || pass.supportsFragmentDiscard());
-                long pMeshData = storage.getDataPointer(sectionIndex);
-                int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
+            if (useCulling) {
+                mask &= visMask;
+                mask &= DefaultChunkRenderer.getVisibleFaces(
+                        cameraPos.getX(),
+                        cameraPos.getY(),
+                        cameraPos.getZ(),
+                        getChunkX() + LocalSectionIndex.unpackX(sectionIndex),
+                        getChunkY() + LocalSectionIndex.unpackY(sectionIndex),
+                        getChunkZ() + LocalSectionIndex.unpackZ(sectionIndex)
+                );
+            }
 
-                if (useCulling) {
-                    mask &= visMask;
-                    mask &= DefaultChunkRenderer.getVisibleFaces(
-                            cameraPos.getX(),
-                            cameraPos.getY(),
-                            cameraPos.getZ(),
-                            getChunkX() + LocalSectionIndex.unpackX(sectionIndex),
-                            getChunkY() + LocalSectionIndex.unpackY(sectionIndex),
-                            getChunkZ() + LocalSectionIndex.unpackZ(sectionIndex)
-                    );
-                }
-
-                if (mask != 0) {
-                    Vibrancy.addDrawCommands(batch, pMeshData, mask);
-                }
+            if (mask != 0) {
+                Vibrancy.addDrawCommands(batch, pMeshData, mask);
             }
         }
 
-        if (translucent) {
-            vibrancy$skyLightTranslucentBatchMask = visMask;
-        } else {
-            vibrancy$skyLightBatchMask = visMask;
-        }
+        batches.mask = visMask;
 
         return batch;
     }

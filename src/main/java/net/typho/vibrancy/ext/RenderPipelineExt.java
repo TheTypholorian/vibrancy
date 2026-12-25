@@ -13,6 +13,8 @@ public interface RenderPipelineExt {
 
     interface Builder {
         void vibrancy$withGeometryShader(Identifier id);
+
+        void vibrancy$withDepthOnly();
     }
 
     interface Snippet {
@@ -20,5 +22,10 @@ public interface RenderPipelineExt {
 
         @ApiStatus.Internal
         void vibrancy$geometryShader(Optional<Identifier> shader);
+
+        boolean vibrancy$depthOnly();
+
+        @ApiStatus.Internal
+        void vibrancy$withDepthOnly();
     }
 }

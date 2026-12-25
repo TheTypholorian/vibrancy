@@ -28,6 +28,13 @@ object VibrancyRenderPipelines {
         return this
     }
 
+    @JvmStatic
+    fun RenderPipeline.Builder.withDepthOnly(): RenderPipeline.Builder {
+        (this as RenderPipelineExt.Builder).`vibrancy$withDepthOnly`()
+        withShaderDefine("DEPTH_ONLY")
+        return this
+    }
+
     @JvmField
     val raytracedLightShadowMapSnippet = RenderPipeline.builder()
         .withGeometryShader(Vibrancy.id("raytraced_light/shadow_map"))
@@ -51,6 +58,18 @@ object VibrancyRenderPipelines {
                 .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
                 .build())
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withDepthOnly()
+            .build()
+    )
+    @JvmField
+    val raytracedLightTranslucentShadowMap = RenderPipelines.register(
+        RenderPipeline.builder(raytracedLightShadowMapSnippet)
+            .withLocation(Vibrancy.id("raytraced_light/shadow_map_translucent"))
+            .withVertexShader(Vibrancy.id("raytraced_light/shadow_map"))
+            .withBindGroupLayout(BindGroupLayout.builder()
+                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+                .build())
+            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
             .build()
     )
     @JvmField
@@ -59,6 +78,7 @@ object VibrancyRenderPipelines {
             .withLocation(Vibrancy.id("raytraced_light/shadow_map_dynamic"))
             .withVertexShader(Vibrancy.id("raytraced_light/shadow_map_dynamic"))
             .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
+            .withDepthOnly()
             .build()
     )
 
@@ -93,7 +113,7 @@ object VibrancyRenderPipelines {
     @JvmField
     val raytracedLightNoDynamic = RenderPipelines.register(
         RenderPipeline.builder(raytracedLightSnippet)
-            .withLocation(Vibrancy.id("raytraced_light/render"))
+            .withLocation(Vibrancy.id("raytraced_light/render_no_dynamic"))
             .withVertexShader(Vibrancy.id("raytraced_light/render"))
             .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
             .build()
@@ -128,20 +148,49 @@ object VibrancyRenderPipelines {
     )
 
     @JvmField
+    val skyLightShadowMapSnippet = RenderPipeline.builder()
+        .withVertexShader(Vibrancy.id("sky_light/shadow_map"))
+        .withFragmentShader(Vibrancy.id("sky_light/shadow_map"))
+        .withDefaultDefines()
+        .withBindGroupLayout(BindGroupLayout.builder()
+            .withSampler("u_BlockTex")
+            .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
+            .build())
+        .withCull(false) // incomplete chunks at edge of render distance
+        .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
+        .withPrimitiveTopology(PrimitiveTopology.QUADS)
+        .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+        .buildSnippet()
+    @JvmField
     val skyLightShadowMap = RenderPipelines.register(
-        RenderPipeline.builder()
+        RenderPipeline.builder(skyLightShadowMapSnippet)
             .withLocation(Vibrancy.id("sky_light/shadow_map"))
-            .withVertexShader(Vibrancy.id("sky_light/shadow_map"))
-            .withFragmentShader(Vibrancy.id("sky_light/shadow_map"))
-            .withDefaultDefines()
-            .withBindGroupLayout(BindGroupLayout.builder()
-                .withSampler("u_BlockTex")
-                .withUniform("u_Globals", UniformType.UNIFORM_BUFFER)
-                .build())
-            .withCull(false) // incomplete chunks at edge of render distance
-            .withDepthStencilState(DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, true))
-            .withPrimitiveTopology(PrimitiveTopology.QUADS)
-            .withVertexBinding(0, CompactChunkVertex.VERTEX_FORMAT)
+            .withDepthOnly()
+            .build()
+    )
+    @JvmField
+    val skyLightCutoutShadowMap = RenderPipelines.register(
+        RenderPipeline.builder(skyLightShadowMapSnippet)
+            .withLocation(Vibrancy.id("sky_light/shadow_map_cutout"))
+            .withShaderDefine("ALPHA_DISCARD")
+            .withDepthOnly()
+            .build()
+    )
+    @JvmField
+    val skyLightTranslucentShadowMap = RenderPipelines.register(
+        RenderPipeline.builder(skyLightShadowMapSnippet)
+            .withLocation(Vibrancy.id("sky_light/shadow_map_translucent"))
+            .withShaderDefine("ALPHA_DISCARD")
+            .build()
+    )
+    @JvmField
+    val skyLightDynamicShadowMap = RenderPipelines.register(
+        RenderPipeline.builder(skyLightShadowMapSnippet)
+            .withLocation(Vibrancy.id("sky_light/shadow_map_dynamic"))
+            .withVertexShader(Vibrancy.id("sky_light/shadow_map_dynamic"))
+            .withVertexBinding(0, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL)
+            .withShaderDefine("ALPHA_DISCARD")
+            .withDepthOnly()
             .build()
     )
     @JvmField
@@ -171,9 +220,12 @@ object VibrancyRenderPipelines {
         raytracedLightNoDynamic to 44,
         raytracedLightDynamic to 12,
         raytracedLightShadowMap to 12,
+        raytracedLightTranslucentShadowMap to 12,
         raytracedLightDynamicShadowMap to 12,
         skyLight to 112,
         skyLightShadowMap to 80,
+        skyLightCutoutShadowMap to 80,
+        skyLightTranslucentShadowMap to 80,
         subtleLight to 12
     )
 

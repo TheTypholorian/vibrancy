@@ -5,6 +5,7 @@ import com.mojang.blaze3d.PrimitiveTopology
 import com.mojang.blaze3d.buffers.GpuBuffer
 import com.mojang.blaze3d.pipeline.RenderPipeline
 import com.mojang.blaze3d.systems.RenderPass
+import com.mojang.blaze3d.systems.RenderPassDescriptor
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.AddressMode
 import com.mojang.blaze3d.textures.FilterMode
@@ -249,13 +250,13 @@ open class RaytracedLight(
         }
     }
 
-    open fun updateShadowMap(pipeline: RenderPipeline, texture: CubeMapTarget, name: String, context: DrawContext, draw: (pass: RenderPass) -> Unit): Boolean {
+    open fun updateShadowMap(pipeline: RenderPipeline, target: CubeMapTarget, name: String, context: DrawContext, draw: (pass: RenderPass) -> Unit): Boolean {
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
-            { "Update $name shadow map at $pos" },
-            texture.colorTextureRenderView!!,
-            Optional.of(Vector4f(0f)),
-            texture.depthTextureRenderView!!,
-            OptionalDouble.of(1.0)
+            RenderPassDescriptor.create { "Update $name shadow map at $pos" }.apply {
+                target.colorTextureView?.let { withColorAttachment(it, Optional.of(Vector4f(0f))) }
+                target.depthTextureView?.let { withDepthAttachment(it, OptionalDouble.of(1.0)) }
+                withRenderArea(RenderPass.RenderArea(0, 0, target.width, target.height))
+            }
         ).use { pass ->
             pass.setPipeline(pipeline)
             context.setContext(pass, pipeline)
@@ -293,6 +294,7 @@ open class RaytracedLight(
             val dynamicShadowMap = dynamicShadowMap ?: CubeMapTarget(
                 "Raytraced light dynamic shadow map at $pos",
                 TEXTURE_SIZE,
+                false,
                 true,
                 GpuFormat.RGBA8_UNORM,
                 GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_CUBEMAP_COMPATIBLE,
@@ -363,7 +365,7 @@ open class RaytracedLight(
                 val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
                 val indexBuffer = sequentialBuffer.getBuffer(batches.values.maxOf { it.translucent?.maxElementCount ?: 0 })
 
-                updateShadowMap(VibrancyRenderPipelines.raytracedLightShadowMap, shadowMap.translucentOrNew(), "translucent", context) { pass ->
+                updateShadowMap(VibrancyRenderPipelines.raytracedLightTranslucentShadowMap, shadowMap.translucentOrNew(), "translucent", context) { pass ->
                     for ([region, group] in batches) {
                         val batch = group.translucent ?: continue
                         val resources = region.resources ?: continue

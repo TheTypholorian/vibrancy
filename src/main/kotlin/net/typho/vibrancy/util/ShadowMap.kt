@@ -9,7 +9,6 @@ import com.mojang.blaze3d.textures.GpuTexture
 import net.typho.vibrancy.storage.RaytracedLight
 import org.joml.Vector4f
 
-// TODO depth-only
 abstract class ShadowMap<T : RenderTarget>(
     @JvmField
     val width: Int,
@@ -21,16 +20,16 @@ abstract class ShadowMap<T : RenderTarget>(
     val name: String
 ) : AutoCloseable {
     @JvmField
-    val solid = create("$name (solid)", width, height, usage)
+    val solid = create("$name (solid)", width, height, usage, false)
     var translucent: T? = null
         set(value) {
             field?.destroyBuffers()
             field = value
         }
 
-    protected abstract fun create(name: String, width: Int, height: Int, usage: Int): T
+    protected abstract fun create(name: String, width: Int, height: Int, usage: Int, color: Boolean): T
 
-    fun translucentOrNew() = translucent ?: create("$name (translucent)", width, height, usage).also {
+    fun translucentOrNew() = translucent ?: create("$name (translucent)", width, height, usage, true).also {
         translucentCount++
         translucent = it
     }
@@ -47,10 +46,11 @@ abstract class ShadowMap<T : RenderTarget>(
         usage: Int,
         name: String
     ) : ShadowMap<CubeMapTarget>(width, width, usage or GpuTexture.USAGE_CUBEMAP_COMPATIBLE, name) {
-        override fun create(name: String, width: Int, height: Int, usage: Int): CubeMapTarget {
+        override fun create(name: String, width: Int, height: Int, usage: Int, color: Boolean): CubeMapTarget {
             return CubeMapTarget(
                 name,
                 width,
+                color,
                 true,
                 GpuFormat.RGBA8_UNORM,
                 usage
@@ -64,11 +64,12 @@ abstract class ShadowMap<T : RenderTarget>(
         usage: Int,
         name: String
     ) : ShadowMap<VibrancyTextureTarget>(width, height, usage, name) {
-        override fun create(name: String, width: Int, height: Int, usage: Int): VibrancyTextureTarget {
+        override fun create(name: String, width: Int, height: Int, usage: Int, color: Boolean): VibrancyTextureTarget {
             return VibrancyTextureTarget(
                 name,
                 width,
                 height,
+                color,
                 true,
                 GpuFormat.RGBA8_UNORM,
                 usage
@@ -86,6 +87,7 @@ abstract class ShadowMap<T : RenderTarget>(
         val empty = CubeMapTarget(
             "Empty point light shadow map",
             RaytracedLight.TEXTURE_SIZE,
+            true,
             true,
             GpuFormat.RGBA8_UNORM,
             GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT or GpuTexture.USAGE_CUBEMAP_COMPATIBLE

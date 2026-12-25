@@ -8,6 +8,8 @@ open class VibrancyTextureTarget(
     label: String?,
     width: Int,
     height: Int,
+    @JvmField
+    val useColor: Boolean,
     useDepth: Boolean,
     colorFormat: GpuFormat,
     @JvmField
@@ -31,8 +33,10 @@ open class VibrancyTextureTarget(
                 depthTextureView = device.createTextureView(depthTexture!!)
             }
 
-            colorTexture = device.createTexture({ "$label / Color" }, usage, format, width, height, 1, 1)
-            colorTextureView = device.createTextureView(colorTexture!!)
+            if (useColor) {
+                colorTexture = device.createTexture({ "$label / Color" }, usage, format, width, height, 1, 1)
+                colorTextureView = device.createTextureView(colorTexture!!)
+            }
         } else {
             throw IllegalArgumentException("Texture target ${width}x${height} size out of bounds (max. size: $maxTextureSize)")
         }
