@@ -253,6 +253,7 @@ object SkyLight : AutoCloseable {
             val blend = (sunScale / changeMark).coerceIn(-1f..1f)
 
             skyMatrix.rotateX(-(Math.toRadians(90.0).toFloat() + skyRenderState.sunAngle) % PI.toFloat())
+            skyMatrix.rotateZ(Math.toRadians(-15.0).toFloat())
             skyMatrix.rotateY(Math.toRadians(90.0).toFloat())
 
             val sunriseColor = ARGB.vector4fFromARGB32(skyRenderState.sunriseAndSunsetColor)
@@ -262,7 +263,8 @@ object SkyLight : AutoCloseable {
 
             lightColor = Vector4f(
                 sunColor.mul(blend.coerceAtLeast(0f), Vector3f())
-                    .add(moonColor.mul((-blend).coerceAtLeast(0f), Vector3f())),
+                    .add(moonColor.mul((-blend).coerceAtLeast(0f), Vector3f()))
+                    .mul(1 - level.getRainLevel(tickDelta) / 2),
                 1f
             )
         }

@@ -450,22 +450,38 @@ object EntityBuffer : AutoCloseable {
     @JvmStatic
     fun getOrRender(entity: Entity): Instance? {
         return entities.computeIfAbsent(entity) { entity ->
-            val renderState = Minecraft.getInstance()
+            val camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState
+
+            var renderState = Minecraft.getInstance()
                 .gameRenderer
                 .gameRenderState()
                 .levelRenderState
                 .entityRenderStates
                 .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
-                ?: return@computeIfAbsent null
-            val camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState
-
-            render(Minecraft.getInstance().entityRenderDispatcher.shouldRender(
+            var visible = Minecraft.getInstance().entityRenderDispatcher.shouldRender(
                 entity,
                 camera.cullFrustum,
                 camera.pos.x,
                 camera.pos.y,
                 camera.pos.z
-            )) { pose, collector ->
+            )
+
+            if (renderState == null) {
+                if (entity == Minecraft.getInstance().player) {
+                    val tickDelta = Minecraft.getInstance().deltaTracker.getGameTimeDeltaPartialTick(false)
+                    renderState = Minecraft.getInstance().entityRenderDispatcher.extractEntity(entity, tickDelta)
+                    visible = false
+                } else {
+                    return@computeIfAbsent null
+                }
+            }
+
+            render(visible) { pose, collector ->
+                val fire = renderState.displayFireAnimation
+                val shadow = renderState.shadowPieces.toList()
+                renderState.displayFireAnimation = false
+                renderState.shadowPieces.clear()
+
                 Minecraft.getInstance().entityRenderDispatcher.submit(
                     renderState,
                     camera,
@@ -475,6 +491,9 @@ object EntityBuffer : AutoCloseable {
                     pose,
                     collector
                 )
+
+                renderState.displayFireAnimation = fire
+                renderState.shadowPieces.addAll(shadow)
             }
         }
     }

@@ -26,6 +26,8 @@
     "storage.RenderSectionManagerMixin"
   ],
   "client": [
+    "OptionsMixin",
+    "SkyRendererMixin",
     "atlas.AnimatedTextureAccessor",
     "atlas.AtlasManagerMixin",
     "atlas.SpriteContentsAccessor",

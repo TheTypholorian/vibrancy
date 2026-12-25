@@ -36,25 +36,23 @@ out vec4 fragColor;
 void main() {
     vec2 atlasSize = textureSize(u_BlockTex, 0);
     vec3 alignedPosition = alignPixel(ivec2(atlasSize), v_TexCoord, v_Position);
+    vec3 offsetPosition = alignedPosition - u_LightOffset;
 
-    vec3 fragToLight = -alignedPosition;
-    float fragToLightDistance = length(alignedPosition);
-    vec3 cameraToFrag = alignedPosition - u_CameraPos;
-    vec3 reflected = normalize(reflect(cameraToFrag, v_Normal)) * fragToLightDistance;
-    float specularDistance = distance(fragToLight, reflected);
+    vec3 reflected = normalize(reflect(alignedPosition - u_CameraPos, v_Normal)) * length(offsetPosition);
+    float specularDistance = distance(-offsetPosition, reflected);
     float specularMultiplier = 0.5 + 3 * exp(-specularDistance) * texture(u_MaterialTex, v_TexCoord).r;
 
-    vec4 color = vec4(clamp(1 - fragToLightDistance / u_LightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(-v_Position))) * specularMultiplier * u_LightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
+    vec4 color = vec4(clamp(1 - length(v_Position) / u_LightRadius, 0.0, 1.0) * max(0, dot(v_Normal, normalize(-(v_Position - u_LightOffset)))) * specularMultiplier * u_LightColor, 1) * texture(u_BlockTex, v_TexCoord) * v_Color;
 
-    float self = directionToDistance(alignedPosition);
+    float self = directionToDistance(offsetPosition);
 
     // branchless and discardless
-    color.a *= step(self, texture(u_ShadowMap, alignedPosition).r * u_LightRadius);
-    vec4 tint = mix(texture(u_ShadowMapTranslucentColor, alignedPosition), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_ShadowMapTranslucentDepth, alignedPosition).r * u_LightRadius));
+    color.a *= step(self, texture(u_ShadowMap, offsetPosition).r * u_LightRadius);
+    vec4 tint = mix(texture(u_ShadowMapTranslucentColor, offsetPosition), vec4(1.0, 1.0, 1.0, 0.0), step(self, texture(u_ShadowMapTranslucentDepth, offsetPosition).r * u_LightRadius));
     color.rgb = mix(color.rgb * tint.rgb, color.rgb, tint.a);
 
     #ifdef DYNAMIC
-    color.a *= step(self, texture(u_DynamicShadowMap, alignedPosition).r * u_LightRadius);
+    color.a *= step(self, texture(u_DynamicShadowMap, offsetPosition).r * u_LightRadius);
     #endif
 
     fragColor = vec4(color.rgb * color.a * vibrancyFog(v_FragDistance, u_EnvironmentFog, u_RenderFog), 0);

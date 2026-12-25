@@ -40,7 +40,7 @@ void main() {
     vec3 position = _vert_position + translation + u_WorldOffset;
 
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
-    v_Position = _vert_position + translation + u_RegionOffset - u_LightOffset + a_Normal * 1e-3; // TODO
+    v_Position = _vert_position + translation + u_RegionOffset + a_Normal * 1e-3; // TODO
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
     v_Normal = a_Normal;

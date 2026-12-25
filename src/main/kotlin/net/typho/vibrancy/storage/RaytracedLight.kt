@@ -179,9 +179,9 @@ open class RaytracedLight(
         val sections = mutableMapOf<RenderRegion, MutableList<RenderSection>>()
 
         val radius = ceil(info.radius).toInt()
-        for (x in ((pos.x - radius) / 16)..((pos.x + radius) / 16)) {
-            for (y in ((pos.y - radius) / 16)..((pos.y + radius) / 16)) {
-                for (z in ((pos.z - radius) / 16)..((pos.z + radius) / 16)) {
+        for (x in Math.floorDiv(pos.x - radius, 16)..Math.floorDiv(pos.x + radius, 16)) {
+            for (y in Math.floorDiv(pos.y - radius, 16)..Math.floorDiv(pos.y + radius, 16)) {
+                for (z in Math.floorDiv(pos.z - radius, 16)..Math.floorDiv(pos.z + radius, 16)) {
                     val region = sectionManager.regions.getForChunk(x, y, z) ?: continue
                     val section = (region as RenderRegionAccessor).`vibrancy$sections`()[LocalSectionIndex.pack(x, y, z)] ?: continue
                     sections.computeIfAbsent(region) { mutableListOf() }.add(section)
