@@ -196,14 +196,19 @@ object SkyLight : AutoCloseable {
         context as DrawContextExt
 
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-        val regions = sectionManager.regions.loadedRegions
+        val renderLists = sectionManager.renderLists
 
-        if (regions.isEmpty()) {
+        if (!renderLists.iterator().hasNext()) {
             return
         }
 
+        var visMask = ModelQuadFacing.UNASSIGNED.ordinal
+        visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
+        visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
+        visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Z).ordinal
+
         val sequentialBuffer = RenderSystem.getSequentialBuffer(PrimitiveTopology.QUADS)
-        val indexBuffer = sequentialBuffer.getBuffer(regions.maxOf { (it as RenderRegionExt).`vibrancy$getSkyLightShadowBatch`(translucent).maxElementCount })
+        val indexBuffer = sequentialBuffer.getBuffer(renderLists.iterator().asSequence().maxOf { (it.region as RenderRegionExt).`vibrancy$getSkyLightBatch`(translucent, visMask, it).maxElementCount })
 
         RenderSystem.getDevice().createCommandEncoder().createRenderPass(
             { "Sky light" },
@@ -250,23 +255,18 @@ object SkyLight : AutoCloseable {
                 lightColor.x, lightColor.y, lightColor.z, lightColor.w
             )
 
-            var visMask = ModelQuadFacing.UNASSIGNED.ordinal
-            visMask = visMask or (if (lightDirection.x > 0) ModelQuadFacing.POS_X else ModelQuadFacing.NEG_X).ordinal
-            visMask = visMask or (if (lightDirection.y > 0) ModelQuadFacing.POS_Y else ModelQuadFacing.NEG_Y).ordinal
-            visMask = visMask or (if (lightDirection.z > 0) ModelQuadFacing.POS_Z else ModelQuadFacing.NEG_Y).ordinal
-
-            for (region in sectionManager.regions.loadedRegions) {
-                val resources = region.resources ?: continue
-                val batch = (region as RenderRegionExt).`vibrancy$getSkyLightBatch`(translucent, visMask) ?: continue
+            for (renderList in renderLists.iterator()) {
+                val resources = renderList.region.resources ?: continue
+                val batch = (renderList.region as RenderRegionExt).`vibrancy$getSkyLightBatch`(translucent, visMask, renderList) ?: continue
 
                 if (!batch.isEmpty) {
                     pass.setVertexBuffer(0, resources.geometryBuffer.slice())
 
                     context.`vibrancy$lightOffset`(
                         96,
-                        (region.originX - camera.intX) - camera.fracX,
-                        (region.originY - camera.intY) - camera.fracY,
-                        (region.originZ - camera.intZ) - camera.fracZ
+                        (renderList.region.originX - camera.intX) - camera.fracX,
+                        (renderList.region.originY - camera.intY) - camera.fracY,
+                        (renderList.region.originZ - camera.intZ) - camera.fracZ
                     )
 
                     batch.draw(context)

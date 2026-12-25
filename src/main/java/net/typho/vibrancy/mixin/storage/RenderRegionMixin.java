@@ -4,9 +4,11 @@ import net.caffeinemc.mods.sodium.client.gpu.arena.ArenaAggregator;
 import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch;
 import net.caffeinemc.mods.sodium.client.model.quad.properties.ModelQuadFacing;
 import net.caffeinemc.mods.sodium.client.render.chunk.DefaultChunkRenderer;
+import net.caffeinemc.mods.sodium.client.render.chunk.LocalSectionIndex;
 import net.caffeinemc.mods.sodium.client.render.chunk.RenderSection;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataStorage;
 import net.caffeinemc.mods.sodium.client.render.chunk.data.SectionRenderDataUnsafe;
+import net.caffeinemc.mods.sodium.client.render.chunk.lists.ChunkRenderList;
 import net.caffeinemc.mods.sodium.client.render.chunk.region.RenderRegion;
 import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass;
 import net.minecraft.client.Minecraft;
@@ -30,6 +32,15 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     @Shadow
     @Final
     private RenderSection[] sections;
+
+    @Shadow
+    public abstract int getChunkX();
+
+    @Shadow
+    public abstract int getChunkY();
+
+    @Shadow
+    public abstract int getChunkZ();
 
     @Unique
     private BlockLightStorage vibrancy$blockLightStorage;
@@ -68,11 +79,18 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             at = @At("TAIL")
     )
     private void clearAllCachedBatches(CallbackInfo ci) {
-        vibrancy$blockLightStorage.recollectAll();
         vibrancy$skyLightShadowBatch.clear();
         vibrancy$skyLightBatch.clear();
         vibrancy$skyLightTranslucentShadowBatch.clear();
         vibrancy$skyLightTranslucentBatch.clear();
+    }
+
+    @Inject(
+            method = {"onGeometryBufferChange", "onGeometrySegmentChange"},
+            at = @At("TAIL")
+    )
+    private void onGeometryBufferChange(CallbackInfo ci) {
+        vibrancy$blockLightStorage.recollectAll();
     }
 
     @Inject(
@@ -109,6 +127,7 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
             return batch;
         }
 
+        batch.clear();
         batch.isFilled = true;
 
         for (TerrainRenderPass pass : (translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses)) {
@@ -136,37 +155,49 @@ public abstract class RenderRegionMixin implements RenderRegionExt {
     }
 
     @Override
-    public MultiDrawBatch vibrancy$getSkyLightBatch(boolean translucent, int visMask) {
+    public MultiDrawBatch vibrancy$getSkyLightBatch(boolean translucent, int visMask, ChunkRenderList renderList) {
         var batch = translucent ? vibrancy$skyLightTranslucentBatch : vibrancy$skyLightBatch;
 
         if ((translucent ? vibrancy$skyLightTranslucentBatchMask : vibrancy$skyLightBatchMask) == visMask && batch.isFilled) {
             return batch;
         }
 
+        batch.clear();
         batch.isFilled = true;
 
-        BlockPos cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().blockPosition();
+        var iterator = renderList.sectionsWithGeometryIterator(false);
 
-        for (TerrainRenderPass pass : (translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses)) {
-            SectionRenderDataStorage storage = getStorage(pass);
+        if (iterator == null) {
+            return batch;
+        }
 
-            if (storage == null) {
-                continue;
-            }
+        var passes = translucent ? Vibrancy.translucentPasses : Vibrancy.solidPasses;
+        var cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().blockPosition();
 
-            boolean useCulling = !(pass.isTranslucent() || pass.supportsFragmentDiscard());
+        while (iterator.hasNext()) {
+            int sectionIndex = iterator.nextByteAsInt();
 
-            for (RenderSection section : sections) {
-                if (section == null || section.isInvisible()) {
+            for (TerrainRenderPass pass : passes) {
+                SectionRenderDataStorage storage = getStorage(pass);
+
+                if (storage == null) {
                     continue;
                 }
 
-                long pMeshData = storage.getDataPointer(section.getSectionIndex());
+                boolean useCulling = !(pass.isTranslucent() || pass.supportsFragmentDiscard());
+                long pMeshData = storage.getDataPointer(sectionIndex);
                 int mask = SectionRenderDataUnsafe.getSliceMask(pMeshData);
 
                 if (useCulling) {
                     mask &= visMask;
-                    mask &= DefaultChunkRenderer.getVisibleFaces(cameraPos.getX(), cameraPos.getY(), cameraPos.getZ(), section.getChunkX(), section.getChunkY(), section.getChunkZ());
+                    mask &= DefaultChunkRenderer.getVisibleFaces(
+                            cameraPos.getX(),
+                            cameraPos.getY(),
+                            cameraPos.getZ(),
+                            getChunkX() + LocalSectionIndex.unpackX(sectionIndex),
+                            getChunkY() + LocalSectionIndex.unpackY(sectionIndex),
+                            getChunkZ() + LocalSectionIndex.unpackZ(sectionIndex)
+                    );
                 }
 
                 if (mask != 0) {
