@@ -3,7 +3,6 @@
 #moj_import <vibrancy:shadow_map.glsl>
 #moj_import <vibrancy:sky_light.glsl>
 #moj_import <sodium:globals.glsl>
-#moj_import <sodium:chunk_vertex.glsl>
 #moj_import <vibrancy:clipping.glsl>
 
 in vec3 Position;

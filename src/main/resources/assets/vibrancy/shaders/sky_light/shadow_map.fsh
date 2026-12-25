@@ -2,7 +2,7 @@
 
 #moj_import <sodium:chunk_material.glsl>
 
-flat in uint v_Material;
+flat in float v_AlphaCutoff;
 in vec2 v_TexCoord;
 #ifndef DEPTH_ONLY
 in vec4 v_Color;
@@ -17,7 +17,7 @@ out vec4 fragColor;
 void main() {
     #ifdef DEPTH_ONLY
     #ifdef ALPHA_DISCARD
-    if (texture(u_BlockTex, v_TexCoord).a < _material_alpha_cutoff(v_Material)) {
+    if (texture(u_BlockTex, v_TexCoord).a < v_AlphaCutoff) {
         discard;
     }
     #endif
@@ -25,7 +25,7 @@ void main() {
     fragColor = texture(u_BlockTex, v_TexCoord) * v_Color;
 
     #ifdef ALPHA_DISCARD
-    if (fragColor.a < _material_alpha_cutoff(v_Material)) {
+    if (fragColor.a < v_AlphaCutoff) {
         discard;
     }
     #endif

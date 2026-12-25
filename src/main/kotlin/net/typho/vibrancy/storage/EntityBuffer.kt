@@ -57,8 +57,7 @@ object EntityBuffer : AutoCloseable {
     private var quadCapacity = 0
     // index (in bytes) that the current vertex is being written to the vertex buffer
     private var index = 0
-    // incremented each time a vertex consumer is created to ensure that old consumers aren't re-used
-    private var drawId = 0
+    private var currentDrawRange: DrawRange? = null
 
     private val storage = SubmitNodeStorage()
     private val stagedVertexBuffer = UnsafeUtil.create<Staged>(
@@ -85,6 +84,7 @@ object EntityBuffer : AutoCloseable {
             field = value
         }
     private var vertexBuffer: GpuBuffer = resize(512)
+    private var frameCounter = 0
 
     fun get(): GpuBuffer {
         vertexBufferMap = null
@@ -118,7 +118,7 @@ object EntityBuffer : AutoCloseable {
             primitiveTopology: PrimitiveTopology,
             texture: Identifier,
             translucent: Boolean
-        ) = TexturedDraw(format, primitiveTopology, texture, translucent)
+        ) = TexturedDraw(format, primitiveTopology, TextureKey(texture, translucent))
 
         fun appendDraw(renderType: RenderType): Draw {
             val texture = getTexture(renderType) ?: return appendDraw(renderType.format(), renderType.primitiveTopology())
@@ -131,8 +131,7 @@ object EntityBuffer : AutoCloseable {
                 return NoOpVertexConsumer
             }
 
-            val texture = draw.texture ?: return NoOpVertexConsumer
-            return getBuffer(draw.format, draw.primitiveTopology, TextureKey(texture, draw.translucent))
+            return getBuffer(draw.format, draw.primitiveTopology, draw.texture)
         }
 
         override fun upload() {
@@ -156,9 +155,7 @@ object EntityBuffer : AutoCloseable {
         format: VertexFormat,
         primitiveTopology: PrimitiveTopology,
         @JvmField
-        val texture: Identifier?,
-        @JvmField
-        val translucent: Boolean
+        val texture: TextureKey
     ) : StagedVertexBuffer.Draw(format, primitiveTopology, null)
 
     private fun ensureCapacity(bytes: Int) {
@@ -192,7 +189,7 @@ object EntityBuffer : AutoCloseable {
 
     data class DrawRange(
         @JvmField
-        val drawId: Int,
+        val texture: TextureKey,
         @JvmField
         val fillInColor: Boolean,
         @JvmField
@@ -207,10 +204,20 @@ object EntityBuffer : AutoCloseable {
         // vertex count inside the current quad (0-3)
         private var vertexCounter = 0
         private val buffer = vertexBufferMap ?: vertexBuffer.map(false, true).also { vertexBufferMap = it }
+        @JvmField
+        val frameId = frameCounter
 
-        fun checkIfOverlapped() {
-            if (EntityBuffer.drawId != drawId) {
-                throw IllegalStateException("Entity shadow vertex consumer was used after a new one was created")
+        fun put(batch: MultiDrawBatch, index: Int) {
+            if (frameId != frameCounter) {
+                throw IllegalStateException("Entity draw range $texture was used after its frame ended")
+            }
+
+            batch.put(index, vertexCount / 4 * 6, vertexOffset, 0)
+        }
+
+        fun checkValid() {
+            if (currentDrawRange !== this) {
+                throw IllegalStateException("Ended entity draw range $texture was used (${currentDrawRange?.texture} is current)")
             }
         }
 
@@ -239,7 +246,7 @@ object EntityBuffer : AutoCloseable {
         }
 
         private fun finishVertex0() {
-            checkIfOverlapped()
+            checkValid()
 
             if (fillInColor) {
                 buffer.data().putInt(index - STRIDE + COLOR_OFFSET, 0xFFFFFFFF.toInt())
@@ -377,7 +384,11 @@ object EntityBuffer : AutoCloseable {
         val location: Identifier,
         @JvmField
         val translucent: Boolean
-    )
+    ) {
+        override fun toString(): String {
+            return if (translucent) "$location (translucent)" else location.toString()
+        }
+    }
 
     data class Instance(
         // keys are texture IDs
@@ -410,12 +421,6 @@ object EntityBuffer : AutoCloseable {
 
         // clear things that shouldn't have shadows
         storage.submitsPerOrder.forEach { [order, collection] ->
-            // TODO
-            /*
-            collection.flameSubmits.clear()
-            collection.leashSubmits.clear()
-            collection.particleGroupRenderers.clear()
-             */
             collection.shadows.clear()
             collection.nameTags.clear()
             collection.seeThroughNameTags.sortInto { node, strictlyOrdered -> }
@@ -427,9 +432,9 @@ object EntityBuffer : AutoCloseable {
 
         featureRenderDispatcher.renderAllFeatures(storage)
 
+        currentDrawRange?.finishVertex()
+        currentDrawRange = null
         currentDraw = null
-
-        draw.values.forEach { it.forEach { it.finishVertex() } }
 
         val batches = draw.mapValues { [texture, ranges] -> ranges.filter { it.vertexCount > 0 } }
             .filterValues { it.isNotEmpty() }
@@ -452,23 +457,21 @@ object EntityBuffer : AutoCloseable {
                 .entityRenderStates
                 .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
                 ?: return@computeIfAbsent null
-            val camera = Minecraft.getInstance().gameRenderer.mainCamera()
+            val camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState
 
             render(Minecraft.getInstance().entityRenderDispatcher.shouldRender(
                 entity,
                 camera.cullFrustum,
-                camera.position().x,
-                camera.position().y,
-                camera.position().z
+                camera.pos.x,
+                camera.pos.y,
+                camera.pos.z
             )) { pose, collector ->
-                val camera = Minecraft.getInstance().gameRenderer.mainCamera().position()
-
                 Minecraft.getInstance().entityRenderDispatcher.submit(
                     renderState,
-                    Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState,
-                    renderState.x - camera.x,
-                    renderState.y - camera.y,
-                    renderState.z - camera.z,
+                    camera,
+                    renderState.x - camera.pos.x,
+                    renderState.y - camera.pos.y,
+                    renderState.z - camera.pos.z,
                     pose,
                     collector
                 )
@@ -494,20 +497,20 @@ object EntityBuffer : AutoCloseable {
             render(
                 sections[LocalSectionIndex.pack(section.x, section.y, section.z)].isVisible(viewport)
             ) { pose, collector ->
-                val camera = Minecraft.getInstance().gameRenderer.mainCamera().position()
+                val camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState
 
                 pose.pushPose()
                 pose.translate(
-                    pos.x.toDouble() - camera.x,
-                    pos.y.toDouble() - camera.y,
-                    pos.z.toDouble() - camera.z
+                    pos.x.toDouble() - camera.pos.x,
+                    pos.y.toDouble() - camera.pos.y,
+                    pos.z.toDouble() - camera.pos.z
                 )
 
                 Minecraft.getInstance().blockEntityRenderDispatcher.submit(
                     renderState,
                     pose,
                     collector,
-                    Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState
+                    camera
                 )
 
                 pose.popPose()
@@ -520,7 +523,7 @@ object EntityBuffer : AutoCloseable {
         get() {
             val batches = mutableMapOf<TextureKey, MutableList<DrawRange>>()
             forEach { it.ranges.forEach { [texture, ranges] -> batches.computeIfAbsent(texture) { mutableListOf() }.addAll(ranges) } }
-            return batches.values.maxOf { it.maxOfOrNull { it.vertexCount / 4 * 6 } ?: 0 }
+            return batches.values.maxOfOrNull { it.maxOfOrNull { it.vertexCount / 4 * 6 } ?: 0 } ?: 0
         }
 
     @JvmStatic
@@ -532,7 +535,7 @@ object EntityBuffer : AutoCloseable {
                 val batch = MultiDrawBatch.newBatch(ranges.sumOf { it.vertexCount })
 
                 ranges.forEachIndexed { index, range ->
-                    batch.put(index, range.vertexCount / 4 * 6, range.vertexOffset, 0)
+                    range.put(batch, index)
                 }
 
                 batch.size = ranges.size
@@ -557,14 +560,16 @@ object EntityBuffer : AutoCloseable {
             return NoOpVertexConsumer
         }
 
-        val drawId = drawId + 1
-        this.drawId = drawId
+        currentDrawRange?.finishVertex()
 
         return DrawRange(
-            drawId = drawId,
+            texture = texture,
             fillInColor = !format.contains("Color"),
             calculateNormals = !format.contains("Normal")
-        ).also { currentDraw!!.computeIfAbsent(texture) { mutableListOf() }.add(it) }
+        ).also {
+            this.currentDrawRange = it
+            currentDraw!!.computeIfAbsent(texture) { mutableListOf() }.add(it)
+        }
     }
 
     @JvmStatic
@@ -572,5 +577,6 @@ object EntityBuffer : AutoCloseable {
         entities.clear()
         blockEntities.clear()
         index = 0
+        frameCounter++
     }
 }

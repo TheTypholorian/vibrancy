@@ -40,10 +40,10 @@ object SkyLight : AutoCloseable {
     const val TEXTURE_SIZE = 4096
 
     @JvmField
-    val shadowMap = ShadowMap.Flat( // TODO
+    val shadowMap = ShadowMap.Flat(
         TEXTURE_SIZE,
         TEXTURE_SIZE,
-        GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
+        GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING or GpuTexture.USAGE_RENDER_ATTACHMENT,
         "Sky light shadow map"
     )
 
@@ -65,7 +65,7 @@ object SkyLight : AutoCloseable {
 
     fun collectDynamic(viewport: Viewport) {
         val level = Minecraft.getInstance().level ?: return
-        val camera = Minecraft.getInstance().gameRenderer.mainCamera().position()
+        val camera = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
         val entities = level.entitiesForRendering().filter { it.shouldRender(camera.x, camera.y, camera.z) }
         val blockEntities = mutableListOf<BlockPos>()
 

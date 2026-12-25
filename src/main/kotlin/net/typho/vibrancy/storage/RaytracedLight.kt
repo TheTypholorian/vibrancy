@@ -32,6 +32,7 @@ import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
 import net.typho.vibrancy.BlockLightType
+import net.typho.vibrancy.EmptyTexture
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
 import net.typho.vibrancy.VibrancyRenderPipelines
@@ -511,7 +512,7 @@ open class RaytracedLight(
 
         for ([texture, batch] in dynamic.batches) {
             pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture.location).textureView, materialSampler)
-            pass.bindTexture("u_MaterialTex", Vibrancy.getOverlayTexture(texture.location, "material", false)?.textureView ?: Vibrancy.emptyTexture, materialSampler)
+            pass.bindTexture("u_MaterialTex", Vibrancy.getOverlayTexture(texture.location, "material", false)?.textureView ?: EmptyTexture.view, materialSampler)
 
             batch.draw(context)
             Vibrancy.drawCallsThisFrame++

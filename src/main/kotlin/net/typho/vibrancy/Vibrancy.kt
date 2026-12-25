@@ -1,9 +1,6 @@
 package net.typho.vibrancy
 
-import com.mojang.blaze3d.GpuFormat
 import com.mojang.blaze3d.platform.NativeImage
-import com.mojang.blaze3d.systems.RenderSystem
-import com.mojang.blaze3d.textures.GpuTexture
 import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
@@ -27,7 +24,6 @@ import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
 import net.minecraft.server.packs.PackType
-import net.minecraft.world.level.CardinalLighting
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
@@ -59,25 +55,6 @@ object Vibrancy : ClientModInitializer {
     val materialAtlasId = id("blocks/material")
 
     val drawContext by lazy { DrawContext.create() }
-
-    @JvmField
-    val endCardinalLighting = CardinalLighting(0.5f, 1f, 0.8f, 0.8f, 0.6f, 0.6f)
-
-    val emptyTexture by lazy {
-        RenderSystem.getDevice().createTextureView(RenderSystem.getDevice().createTexture(
-            "Empty texture",
-            GpuTexture.USAGE_COPY_DST or GpuTexture.USAGE_TEXTURE_BINDING,
-            GpuFormat.RGBA8_UNORM,
-            1,
-            1,
-            1,
-            1
-        ).also { texture ->
-            NativeImage(1, 1, true).use {
-                RenderSystem.getDevice().createCommandEncoder().writeToTexture(texture, it)
-            }
-        })
-    }
 
     @JvmField
     val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
@@ -201,9 +178,9 @@ object Vibrancy : ClientModInitializer {
         LevelRenderEvents.START_MAIN.register {
             sectionsChangedThisFrame = 0
             drawCallsThisFrame = 0
-            EntityBuffer.clear()
         }
         LevelExtractionEvents.END_EXTRACTION.register {
+            EntityBuffer.clear()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
             allBlockLightStorages().forEach { it.collectDynamic(viewport) }
             SkyLight.collectDynamic(viewport)
@@ -212,7 +189,7 @@ object Vibrancy : ClientModInitializer {
             VibrancyDebugInfo.selectedLight = null
         }
         LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
+            val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
@@ -222,7 +199,7 @@ object Vibrancy : ClientModInitializer {
             SkyLight.render(camera, target, drawContext, false)
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
+            val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
@@ -231,7 +208,7 @@ object Vibrancy : ClientModInitializer {
             SkyLight.render(camera, target, drawContext, true)
         }
         LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.mainCamera().position()
+            val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
             val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
             val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
             val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()

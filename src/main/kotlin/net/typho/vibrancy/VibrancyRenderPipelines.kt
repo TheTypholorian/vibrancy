@@ -226,6 +226,7 @@ object VibrancyRenderPipelines {
         skyLightShadowMap to 80,
         skyLightCutoutShadowMap to 80,
         skyLightTranslucentShadowMap to 80,
+        skyLightDynamicShadowMap to 80,
         subtleLight to 12
     )
 

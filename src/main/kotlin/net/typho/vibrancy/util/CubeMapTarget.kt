@@ -6,6 +6,7 @@ import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTextureView
 import com.mojang.blaze3d.vulkan.VulkanGpuTextureView
 import net.typho.vibrancy.ThreadLocals
+import org.joml.Vector4f
 
 open class CubeMapTarget(
     label: String?,
@@ -60,6 +61,8 @@ open class CubeMapTarget(
                 } else {
                     depthTextureRenderView = depthTextureView
                 }
+
+                RenderSystem.getDevice().createCommandEncoder().clearDepthTexture(depthTexture!!, 1.0)
             }
 
             if (useColor) {
@@ -73,6 +76,8 @@ open class CubeMapTarget(
                 } else {
                     colorTextureRenderView = colorTextureView
                 }
+
+                RenderSystem.getDevice().createCommandEncoder().clearColorTexture(colorTexture!!, Vector4f(1f, 1f, 1f, 0f))
             }
         } else {
             throw IllegalArgumentException("Texture target ${width}x${height} size out of bounds (max. size: $maxTextureSize)")
