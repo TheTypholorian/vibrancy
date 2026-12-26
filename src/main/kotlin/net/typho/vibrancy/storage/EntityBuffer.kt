@@ -22,6 +22,7 @@ import net.minecraft.client.renderer.SubmitNodeStorage
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher
 import net.minecraft.client.renderer.rendertype.RenderSetup
 import net.minecraft.client.renderer.rendertype.RenderType
+import net.minecraft.client.renderer.texture.AbstractTexture
 import net.minecraft.core.BlockPos
 import net.minecraft.core.SectionPos
 import net.minecraft.resources.Identifier
@@ -390,6 +391,19 @@ object EntityBuffer : AutoCloseable {
         }
     }
 
+    data class BakedTextureKey(
+        @JvmField
+        val location: Identifier,
+        @JvmField
+        val texture: AbstractTexture,
+        @JvmField
+        val translucent: Boolean
+    ) {
+        override fun toString(): String {
+            return if (translucent) "$location (translucent)" else location.toString()
+        }
+    }
+
     data class Instance(
         // keys are texture IDs
         @JvmField
@@ -401,7 +415,7 @@ object EntityBuffer : AutoCloseable {
     data class Baked(
         // keys are texture IDs
         @JvmField
-        val batches: Map<TextureKey, MultiDrawBatch>
+        val batches: Map<BakedTextureKey, MultiDrawBatch>
     ) : AutoCloseable {
         override fun close() {
             batches.values.forEach { it.delete() }
@@ -560,6 +574,8 @@ object EntityBuffer : AutoCloseable {
                 batch.size = ranges.size
                 batch.isFilled = true
                 batch
+            }.mapKeys { [texture, ranges] ->
+                BakedTextureKey(texture.location, Minecraft.getInstance().textureManager.getTexture(texture.location), texture.translucent)
             }
         )
     }

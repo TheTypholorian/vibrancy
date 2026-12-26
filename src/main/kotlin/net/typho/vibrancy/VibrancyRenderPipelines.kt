@@ -202,6 +202,7 @@ object VibrancyRenderPipelines {
             .withDefaultDefines()
             .withBindGroupLayout(BindGroupLayout.builder()
                 .withSampler("u_BlockTex")
+                .withSampler("u_MaterialTex")
                 .withSampler("u_ShadowMap")
                 .withSampler("u_ShadowMapTranslucentColor")
                 .withSampler("u_ShadowMapTranslucentDepth")

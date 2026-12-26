@@ -28,4 +28,7 @@ object EmptyTexture {
             texture.close()
         }
     }
+
+    @JvmStatic
+    fun initialize() = Unit
 }

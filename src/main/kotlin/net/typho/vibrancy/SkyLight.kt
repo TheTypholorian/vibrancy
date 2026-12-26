@@ -139,7 +139,7 @@ object SkyLight : AutoCloseable {
             pass.bindTexture(
                 "u_BlockTex",
                 @Suppress("DEPRECATION")
-                Minecraft.getInstance().textureManager.getTexture(Vibrancy.transmissionAtlasLocation).textureView,
+                Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
                 RenderSystem.getSamplerCache().getSampler(
                     AddressMode.CLAMP_TO_EDGE,
                     AddressMode.CLAMP_TO_EDGE,
@@ -206,13 +206,15 @@ object SkyLight : AutoCloseable {
                 )
 
                 for ([texture, batch] in dynamic.batches) {
-                    pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture.location).textureView, materialSampler)
+                    pass.bindTexture("u_BlockTex", texture.texture.textureView, materialSampler)
 
                     batch.draw(context)
                     Vibrancy.drawCallsThisFrame++
                 }
             }
         }
+
+        dynamic?.close()
     }
 
     fun preRender(camera: CameraTransform, context: DrawContext) {
@@ -325,6 +327,17 @@ object SkyLight : AutoCloseable {
                 "u_BlockTex",
                 @Suppress("DEPRECATION")
                 Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
+                RenderSystem.getSamplerCache().getSampler(
+                    AddressMode.CLAMP_TO_EDGE,
+                    AddressMode.CLAMP_TO_EDGE,
+                    FilterMode.NEAREST,
+                    FilterMode.NEAREST,
+                    true
+                )
+            )
+            pass.bindTexture(
+                "u_MaterialTex",
+                Minecraft.getInstance().textureManager.getTexture(Vibrancy.materialAtlasLocation).textureView,
                 RenderSystem.getSamplerCache().getSampler(
                     AddressMode.CLAMP_TO_EDGE,
                     AddressMode.CLAMP_TO_EDGE,

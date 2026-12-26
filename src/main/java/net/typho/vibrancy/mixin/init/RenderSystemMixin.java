@@ -2,6 +2,7 @@ package net.typho.vibrancy.mixin.init;
 
 import com.mojang.blaze3d.systems.GpuDevice;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.typho.vibrancy.EmptyTexture;
 import net.typho.vibrancy.VibrancyRenderPipelines;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -16,5 +17,6 @@ public class RenderSystemMixin {
     )
     private static void initRenderer(GpuDevice device, CallbackInfo ci) {
         VibrancyRenderPipelines.initialize();
+        EmptyTexture.initialize();
     }
 }

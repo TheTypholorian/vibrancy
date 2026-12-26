@@ -41,6 +41,8 @@ class BlockLightStorage(
     var lightsCollected = 0
     @JvmField
     var lightsUpdated = 0
+    @JvmField
+    var dynamicShadowMaps = 0
 
     @JvmField
     var subtleLightsRendered = 0
@@ -119,8 +121,8 @@ class BlockLightStorage(
                             val light = subtleLights[section.position]
 
                             if (light != null) {
-                                if (light.section !== section) {
-                                    light.section = section
+                                if (light.renderSection !== section) {
+                                    light.renderSection = section
                                 }
                             } else {
                                 subtleLights[section.position] = SubtleLightSection.create(section)
@@ -144,17 +146,13 @@ class BlockLightStorage(
             }
         }
 
-        val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
-
         for (x in (section.chunkX - 1).coerceAtLeast(region.chunkX)..(section.chunkX + 1).coerceAtMost(region.chunkX + RenderRegion.REGION_WIDTH - 1)) {
             for (y in (section.chunkY - 1).coerceAtLeast(region.chunkY)..(section.chunkY + 1).coerceAtMost(region.chunkY + RenderRegion.REGION_HEIGHT - 1)) {
                 for (z in (section.chunkZ - 1).coerceAtLeast(region.chunkZ)..(section.chunkZ + 1).coerceAtMost(region.chunkZ + RenderRegion.REGION_LENGTH - 1)) {
-                    val section = subtleLights.computeIfAbsent(SectionPos.of(x, y, z)) {
-                        val section = (sectionManager.regions.getForChunk(x, y, z) as RenderRegionAccessor?)?.`vibrancy$sections`()?.get(LocalSectionIndex.pack(x, y, z))
-                        SubtleLightSection.create(section)
+                    subtleLights[SectionPos.of(x, y, z)]?.let {
+                        it.collectDirty = true
+                        it.updateDirty = true
                     }
-                    section.collectDirty = true
-                    section.updateDirty = true
                 }
             }
         }
@@ -168,6 +166,7 @@ class BlockLightStorage(
         lightsRendered = 0
         lightsCollected = 0
         lightsUpdated = 0
+        dynamicShadowMaps = 0
 
         var anyRaytracedDirty = false
 
@@ -197,7 +196,9 @@ class BlockLightStorage(
                         }
                     }
 
-                    light.updateDynamicShadowMap(camera, context)
+                    if (light.updateDynamicShadowMap(camera, context)) {
+                        dynamicShadowMaps++
+                    }
                 }
             }
         }
@@ -229,7 +230,14 @@ class BlockLightStorage(
             }
         }
 
-        for (section in subtleLights.values) {
+        val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
+
+        for ([pos, section] in subtleLights) {
+            if (section.renderSection == null) {
+                val region = sectionManager.regions.getForChunk(pos.x, pos.y, pos.z) ?: continue
+                section.renderSection = (region as RenderRegionAccessor).`vibrancy$sections`()[LocalSectionIndex.pack(pos.x, pos.y, pos.z)] ?: continue
+            }
+
             if (section.collectDirty && section.collect()) {
                 section.collectDirty = false
                 section.numCollects++
@@ -244,7 +252,7 @@ class BlockLightStorage(
             val sections = subtleLights.filterValues { it.updateDirty }.entries.sortedBy { entry -> entry.key.distSqr(cameraSection) }
 
             for ([pos, section] in sections) {
-                if (section.update()) {
+                if (section.update(this)) {
                     section.updateDirty = false
                     section.numUpdates++
                     subtleLightsUpdated++

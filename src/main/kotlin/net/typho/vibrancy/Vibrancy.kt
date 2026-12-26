@@ -46,10 +46,6 @@ object Vibrancy : ClientModInitializer {
     fun id(path: String) = Identifier.fromNamespaceAndPath(MOD_ID, path)
 
     @JvmField
-    val transmissionAtlasLocation = id("textures/atlas/blocks/transmission.png")
-    @JvmField
-    val transmissionAtlasId = id("blocks/transmission")
-    @JvmField
     val materialAtlasLocation = id("textures/atlas/blocks/material.png")
     @JvmField
     val materialAtlasId = id("blocks/material")
@@ -104,7 +100,7 @@ object Vibrancy : ClientModInitializer {
     @JvmStatic
     fun getMissingSpriteForOverlay(overlayType: String, mainSprite: TextureAtlasSprite, name: Identifier): SpriteContents {
         return when (overlayType) {
-            "transmission" -> mainSprite.contents().copyWithName(name)
+            //"transmission" -> mainSprite.contents().copyWithName(name)
             "material" -> SpriteContents(
                 name,
                 FrameSize(mainSprite.contents().width(), mainSprite.contents().height()),

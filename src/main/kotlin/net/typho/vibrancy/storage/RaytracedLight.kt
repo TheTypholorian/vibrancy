@@ -24,10 +24,14 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.TerrainRenderPass
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.minecraft.client.Minecraft
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState
+import net.minecraft.client.renderer.texture.TextureAtlas
 import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.core.BlockPos
+import net.minecraft.data.AtlasIds
 import net.minecraft.resources.Identifier
 import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.entity.BlockEntity
 import net.minecraft.world.level.block.state.BlockState
 import net.minecraft.world.phys.AABB
 import net.minecraft.world.phys.Vec3
@@ -182,7 +186,7 @@ open class RaytracedLight(
 
     open fun collect() {
         val textures = mutableMapOf<Identifier, TextureAtlasSprite>()
-        val transmissionAtlas = Minecraft.getInstance().atlasManager.getAtlasOrThrow(Vibrancy.transmissionAtlasId)
+        val blockAtlas = Minecraft.getInstance().atlasManager.getAtlasOrThrow(AtlasIds.BLOCKS)
         val sectionManager = (SodiumWorldRenderer.instance() as SodiumWorldRendererAccessor).`vibrancy$renderSectionManager`()
         val sections = mutableMapOf<RenderRegion, MutableList<RenderSection>>()
 
@@ -204,7 +208,7 @@ open class RaytracedLight(
                 section.region.getAnimatedSprites(section.sectionIndex)?.let { sprites ->
                     sprites.forEach { sprite ->
                         if ((sprite.contents() as SpriteContentsExt).`vibrancy$isMeaningfullyAnimated`()) {
-                            textures.computeIfAbsent(sprite.contents().name()) { transmissionAtlas.getSprite(it) }
+                            textures.computeIfAbsent(sprite.contents().name()) { blockAtlas.getSprite(it) }
                         }
                     }
                 }
@@ -272,7 +276,7 @@ open class RaytracedLight(
             pass.bindTexture(
                 "u_BlockTex",
                 @Suppress("DEPRECATION")
-                Minecraft.getInstance().textureManager.getTexture(Vibrancy.transmissionAtlasLocation).textureView,
+                Minecraft.getInstance().textureManager.getTexture(TextureAtlas.LOCATION_BLOCKS).textureView,
                 RenderSystem.getSamplerCache().getSampler(
                     AddressMode.CLAMP_TO_EDGE,
                     AddressMode.CLAMP_TO_EDGE,
@@ -296,7 +300,7 @@ open class RaytracedLight(
         return true
     }
 
-    open fun updateDynamicShadowMap(camera: CameraTransform, context: DrawContext) {
+    open fun updateDynamicShadowMap(camera: CameraTransform, context: DrawContext): Boolean {
         context as DrawContextExt
 
         if (dynamic.isNotEmpty()) {
@@ -332,13 +336,19 @@ open class RaytracedLight(
                 pass.setIndexBuffer(indexBuffer, sequentialBuffer.type())
 
                 for ([texture, batch] in dynamic.batches) {
-                    pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture.location).textureView, materialSampler)
+                    pass.bindTexture("u_BlockTex", texture.texture.textureView, materialSampler)
 
                     batch.draw(context)
                     Vibrancy.drawCallsThisFrame++
                 }
             }
+
+            dynamic.close()
+
+            return true
         }
+
+        return false
     }
 
     open fun updateShadowMap(context: DrawContext) {
@@ -464,15 +474,21 @@ open class RaytracedLight(
         }
 
         val level = Minecraft.getInstance().level ?: return
-        val entities = level.getEntities(null, AABB.ofSize(Vec3.atCenterOf(pos), info.radius * 2.0, info.radius * 2.0, info.radius * 2.0))
+        val entities = level.getEntities(null, AABB.ofSize(Vec3.atCenterOf(pos), info.radius.toDouble(), info.radius.toDouble(), info.radius.toDouble())) // intentionally half radius
         val blockEntities = mutableListOf<BlockPos>()
 
         val radius = ceil(info.radius).toInt().coerceAtMost(8)
-        val radiusSquared = info.radius * info.radius
+        val radiusSquared = radius * radius
         for (x in ((pos.x - radius) shr 4)..((pos.x + radius) shr 4)) {
             for (z in ((pos.z - radius) shr 4)..((pos.z + radius) shr 4)) {
                 @Suppress("UNNECESSARY_SAFE_CALL")
-                level.getChunk(x, z)?.let { it.blockEntities.keys.filterTo(blockEntities) { it.distSqr(pos) < radiusSquared } }
+                level.getChunk(x, z)?.let { chunk ->
+                    chunk.blockEntities.filterValues {
+                        Minecraft.getInstance().blockEntityRenderDispatcher.getRenderer<BlockEntity, BlockEntityRenderState>(it) != null
+                    }.keys.filterTo(blockEntities) {
+                        it.distSqr(pos) < radiusSquared
+                    }
+                }
             }
         }
 
@@ -492,6 +508,10 @@ open class RaytracedLight(
 
         if (dynamic.batches.isEmpty()) {
             return
+        }
+
+        val batches = dynamic.batches.mapKeys { [texture, batch] ->
+            texture.texture to Vibrancy.getOverlayTexture(texture.location, "material", false)
         }
 
         val shadowSampler = RenderSystem.getSamplerCache().getSampler(
@@ -522,12 +542,14 @@ open class RaytracedLight(
 
         pass.setVertexBuffer(0, EntityBuffer.get().slice())
 
-        for ([texture, batch] in dynamic.batches) {
-            pass.bindTexture("u_BlockTex", Minecraft.getInstance().textureManager.getTexture(texture.location).textureView, materialSampler)
-            pass.bindTexture("u_MaterialTex", Vibrancy.getOverlayTexture(texture.location, "material", false)?.textureView ?: EmptyTexture.view, materialSampler)
+        for ([texture, batch] in batches) {
+            pass.bindTexture("u_BlockTex", texture.first.textureView, materialSampler)
+            pass.bindTexture("u_MaterialTex", texture.second?.textureView ?: EmptyTexture.view, materialSampler)
 
             batch.draw(context)
             Vibrancy.drawCallsThisFrame++
         }
+
+        dynamic.close()
     }
 }

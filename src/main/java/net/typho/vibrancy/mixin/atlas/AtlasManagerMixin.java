@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.client.renderer.texture.atlas.SpriteResourceLoader;
 import net.minecraft.client.renderer.texture.atlas.SpriteSourceList;
 import net.minecraft.client.resources.model.sprite.AtlasManager;
+import net.minecraft.client.resources.model.sprite.SpriteId;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.typho.vibrancy.Vibrancy;
@@ -21,9 +22,12 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Consumer;
@@ -46,7 +50,6 @@ public class AtlasManagerMixin {
         return (List<E>) CollectionsKt.plus(
                 original.call((Object) elements),
                 CollectionsKt.listOf(
-                        new AtlasManager.AtlasConfig(Vibrancy.transmissionAtlasLocation, Vibrancy.transmissionAtlasId, true),
                         new AtlasManager.AtlasConfig(Vibrancy.materialAtlasLocation, Vibrancy.materialAtlasId, true)
                 )
         );
@@ -140,5 +143,21 @@ public class AtlasManagerMixin {
                         }
                     });
         });
+    }
+
+    @Inject(
+            method = "lambda$updateSpriteMaps$0",
+            at = @At("HEAD"),
+            cancellable = true
+    )
+    private static void updateSpriteMaps(
+            Map<Identifier, TextureAtlasSprite> globalSpriteLookup,
+            SpriteId id,
+            TextureAtlasSprite sprite,
+            CallbackInfo ci
+    ) {
+        if (id.atlasLocation().equals(Vibrancy.materialAtlasLocation)) {
+            ci.cancel();
+        }
     }
 }

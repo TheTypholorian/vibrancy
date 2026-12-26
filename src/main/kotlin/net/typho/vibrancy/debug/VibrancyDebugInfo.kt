@@ -53,6 +53,7 @@ object VibrancyDebugInfo : DebugScreenEntry {
         val avgUpdates = allBlockLightStorages.flatMap { it.raytracedLights.values.map { it.numUpdates } }.average()
         displayer.addToGroup(group, "- Collected (this frame): ${allBlockLightStorages.sumOf { it.lightsCollected }} (avg. ${numberFormat.format(avgCollects)})")
         displayer.addToGroup(group, "- Updated (this frame): ${allBlockLightStorages.sumOf { it.lightsUpdated }} (avg. ${numberFormat.format(avgUpdates)})")
+        displayer.addToGroup(group, "- Dynamic Updated (this frame): ${allBlockLightStorages.sumOf { it.dynamicShadowMaps }}")
         displayer.addToGroup(group, "- Rendered: ${allBlockLightStorages.sumOf { it.lightsRendered }}/$numBlockLights")
 
         displayer.addToGroup(group, "${ChatFormatting.UNDERLINE}Subtle Lights")

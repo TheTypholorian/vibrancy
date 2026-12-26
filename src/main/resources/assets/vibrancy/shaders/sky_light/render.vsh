@@ -20,7 +20,8 @@ uniform mat4 u_SkyMatrix;
 uniform vec3 u_LightOffset;
 #endif
 
-out vec3 v_ShadowPosition;
+out vec3 v_Position;
+out vec3 v_WorldPosition;
 out vec2 v_TexCoord;
 out vec4 v_Color;
 out vec3 v_Normal;
@@ -41,7 +42,8 @@ void main() {
     vec3 position = _vert_position + _get_draw_translation(_draw_id) + u_LightOffset;
 
     gl_Position = u_ProjectionMatrix * u_ModelViewMatrix * vec4(position, 1.0);
-    v_ShadowPosition = (skyLightFisheye((u_SkyMatrix * vec4(position + a_Normal * 1e-3, 1.0)).xyz) + 1) * 0.5;
+    v_Position = (skyLightFisheye((u_SkyMatrix * vec4(position + a_Normal * 1e-3, 1.0)).xyz) + 1) * 0.5;
+    v_WorldPosition = position;
     v_TexCoord = (_vert_tex_diffuse_coord_bias * u_TexCoordShrink) + _vert_tex_diffuse_coord;
     v_Color = _vert_color;
     v_Normal = a_Normal;

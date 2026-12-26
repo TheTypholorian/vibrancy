@@ -24,7 +24,7 @@ import java.nio.ByteOrder
 
 abstract class SubtleLightSection(
     @JvmField
-    var section: RenderSection?
+    var renderSection: RenderSection?
 ) : AutoCloseable {
     companion object {
         const val SIZE = SectionPos.SECTION_SIZE + 2 // padding
@@ -43,7 +43,7 @@ abstract class SubtleLightSection(
     @JvmField
     val solidBatch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
     @JvmField
-    val translucentBatch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.solidPasses.size)
+    val translucentBatch = MultiDrawBatch.newBatch(ModelQuadFacing.COUNT * Vibrancy.translucentPasses.size)
     @JvmField
     var collectDirty = true
     @JvmField
@@ -64,13 +64,14 @@ abstract class SubtleLightSection(
     override fun close() {
         count--
         solidBatch.delete()
+        translucentBatch.delete()
     }
 
     fun collect(): Boolean {
         solidBatch.clear()
         translucentBatch.clear()
 
-        val section = section ?: return false
+        val section = renderSection ?: return false
 
         for (pass in Vibrancy.solidPasses) {
             val storage = section.region.getStorage(pass) ?: continue
@@ -97,13 +98,17 @@ abstract class SubtleLightSection(
 
     protected abstract fun upload(data: ByteBuffer)
 
-    fun update(): Boolean {
-        val section = section ?: return false
+    fun update(storage: BlockLightStorage): Boolean {
+        val section = renderSection ?: return false
         val level = Minecraft.getInstance().level!!
         val data = ByteBuffer.allocateDirect(SIZE * SIZE * SIZE * 4)
         data.order(ByteOrder.nativeOrder())
 
+        val positions = Array<SectionPos?>(27) { null }
         val sections = Array<LevelChunkSection?>(27) { null }
+        val checkedExists = BooleanArray(27)
+
+        checkedExists[9 + 3 + 1] = true
 
         for (x in 0..2) {
             val xIndex = x * 9
@@ -112,10 +117,17 @@ abstract class SubtleLightSection(
                 val yIndex = xIndex + y * 3
 
                 for (z in 0..2) {
+                    val zIndex = yIndex + z
+
                     val pos = SectionPos.of(x - 1 + section.chunkX, y - 1 + section.chunkY, z - 1 + section.chunkZ)
+                    positions[zIndex] = pos
                     val chunk = level.getChunk(pos.x, pos.z)
                     val index = chunk.getSectionIndexFromSectionY(pos.y)
-                    sections[yIndex + z] = if (index >= 0 && index <= chunk.highestFilledSectionIndex) chunk.getSection(index) else null
+                    sections[zIndex] = if (index >= 0 && index <= chunk.highestFilledSectionIndex) chunk.getSection(index) else null
+
+                    if (!storage.isSectionInBounds(pos.x, pos.y, pos.z)) {
+                        checkedExists[zIndex] = true
+                    }
                 }
             }
         }
@@ -140,6 +152,11 @@ abstract class SubtleLightSection(
                         data.put(index + 2, ARGB.blue(info.color).toByte())
                         data.put(index + 3, 255.toByte())
                         hasLight = true
+
+                        if (!checkedExists[zSectionIndex]) {
+                            checkedExists[zSectionIndex] = true
+                            storage.subtleLights.computeIfAbsent(positions[zSectionIndex]!!) { create(null) }
+                        }
                     }
                 }
             }
@@ -156,7 +173,7 @@ abstract class SubtleLightSection(
     protected abstract fun bind(pass: RenderPass, name: String, sampler: GpuSampler)
 
     fun render(pass: RenderPass, viewport: Viewport, context: DrawContext, translucent: Boolean): Boolean {
-        val section = section ?: return false
+        val section = renderSection ?: return false
 
         if (!section.isVisible(viewport)) {
             return false
