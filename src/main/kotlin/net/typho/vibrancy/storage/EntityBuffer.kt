@@ -30,6 +30,7 @@ import net.minecraft.world.entity.Entity
 import net.typho.vibrancy.UnsafeUtil
 import net.typho.vibrancy.Vibrancy
 import net.typho.vibrancy.Vibrancy.isVisible
+import net.typho.vibrancy.ext.EntityRenderStateExt
 import net.typho.vibrancy.mixin.collection.RenderRegionAccessor
 import net.typho.vibrancy.mixin.collection.RenderSetupAccessor
 import net.typho.vibrancy.mixin.collection.RenderTypeAccessor
@@ -471,7 +472,7 @@ object EntityBuffer : AutoCloseable {
                 .gameRenderState()
                 .levelRenderState
                 .entityRenderStates
-                .firstOrNull { it.getData(Vibrancy.entityIdRenderStateKey) == entity.id }
+                .firstOrNull { (it as EntityRenderStateExt).`vibrancy$entityId`() == entity.id }
             var visible = Minecraft.getInstance().entityRenderDispatcher.shouldRender(
                 entity,
                 camera.cullFrustum,

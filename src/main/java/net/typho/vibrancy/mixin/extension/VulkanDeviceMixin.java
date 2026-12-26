@@ -15,6 +15,7 @@ import com.mojang.blaze3d.vulkan.glsl.IntermediaryShaderModule;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
 import net.typho.vibrancy.ThreadLocals;
+import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.ext.CompiledModulesExt;
 import net.typho.vibrancy.ext.RenderPipelineExt;
 import org.spongepowered.asm.mixin.Mixin;
@@ -40,7 +41,7 @@ public abstract class VulkanDeviceMixin {
         ThreadLocals.vkGeometryShaderModule.remove();
 
         ((RenderPipelineExt) pipeline).vibrancy$geometryShader().ifPresent(id -> {
-            ThreadLocals.vkGeometryShaderModule.set(getOrCompileShader(id, ShaderType.VIBRANCY_GEOMETRY, pipeline.getShaderDefines(), shaderSource));
+            ThreadLocals.vkGeometryShaderModule.set(getOrCompileShader(id, Vibrancy.geometryShaderType, pipeline.getShaderDefines(), shaderSource));
         });
     }
 

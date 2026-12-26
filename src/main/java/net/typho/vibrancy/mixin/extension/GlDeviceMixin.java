@@ -9,6 +9,7 @@ import com.mojang.blaze3d.shaders.ShaderType;
 import net.minecraft.client.renderer.ShaderDefines;
 import net.minecraft.resources.Identifier;
 import net.typho.vibrancy.ThreadLocals;
+import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.ext.RenderPipelineExt;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -33,7 +34,7 @@ public abstract class GlDeviceMixin {
         ThreadLocals.glGeometryShader.remove();
 
         ((RenderPipelineExt) pipeline).vibrancy$geometryShader().ifPresent(id -> {
-            ThreadLocals.glGeometryShader.set(getOrCompileShader(id, ShaderType.VIBRANCY_GEOMETRY, pipeline.getShaderDefines(), shaderSource));
+            ThreadLocals.glGeometryShader.set(getOrCompileShader(id, Vibrancy.geometryShaderType, pipeline.getShaderDefines(), shaderSource));
         });
     }
 

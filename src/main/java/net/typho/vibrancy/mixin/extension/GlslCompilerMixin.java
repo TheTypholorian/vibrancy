@@ -13,6 +13,7 @@ import com.mojang.blaze3d.vulkan.VulkanBindGroupLayout;
 import com.mojang.blaze3d.vulkan.VulkanDevice;
 import com.mojang.blaze3d.vulkan.glsl.*;
 import net.typho.vibrancy.ThreadLocals;
+import net.typho.vibrancy.Vibrancy;
 import net.typho.vibrancy.ext.CompiledModulesExt;
 import org.jspecify.annotations.Nullable;
 import org.lwjgl.util.shaderc.Shaderc;
@@ -36,7 +37,7 @@ public class GlslCompilerMixin {
             constant = @Constant(intValue = Shaderc.shaderc_vertex_shader, ordinal = 0)
     )
     private int createIntermediary(int constant, @Local(argsOnly = true) ShaderType type) {
-        if (type == ShaderType.VIBRANCY_GEOMETRY) {
+        if (type == Vibrancy.geometryShaderType) {
             return Shaderc.shaderc_geometry_shader;
         }
 

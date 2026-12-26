@@ -3,14 +3,15 @@
   "id": "${id}",
   "version": "${version}",
   "name": "${name}",
-  "description": "Minecraft lighting overhaul :3",
+  "description": "Colored light and shadows, making your game look good",
   "authors": [
     "The Typhothanian"
   ],
   "license": "MIT License",
   "contact": {
     "issues": "https://github.com/TheTypholorian/vibrancy/issues/",
-    "sources": "https://github.com/TheTypholorian/vibrancy/"
+    "sources": "https://github.com/TheTypholorian/vibrancy/",
+    "discord": "https://typho.net/discord"
   },
   "icon": "assets/vibrancy/icon.png",
   "entrypoints": {

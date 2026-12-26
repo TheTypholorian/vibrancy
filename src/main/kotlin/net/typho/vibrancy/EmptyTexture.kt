@@ -3,10 +3,9 @@ package net.typho.vibrancy
 import com.mojang.blaze3d.GpuFormat
 import com.mojang.blaze3d.systems.RenderSystem
 import com.mojang.blaze3d.textures.GpuTexture
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import org.joml.Vector4f
 
-object EmptyTexture {
+object EmptyTexture : AutoCloseable {
     @JvmField
     val texture = RenderSystem.getDevice().createTexture(
         "Empty texture",
@@ -22,11 +21,9 @@ object EmptyTexture {
     @JvmField
     val view = RenderSystem.getDevice().createTextureView(texture)
 
-    init {
-        ClientLifecycleEvents.CLIENT_STOPPING.register {
-            view.close()
-            texture.close()
-        }
+    override fun close() {
+        view.close()
+        texture.close()
     }
 
     @JvmStatic

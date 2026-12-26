@@ -1,4 +1,6 @@
+
 import dev.kikugie.stonecutter.controller.task.StonecutterTaskMutexService
+import kotlin.collections.addAll
 
 plugins {
     id("net.neoforged.moddev") version "2.0.148"
@@ -27,8 +29,9 @@ repositories {
 }
 
 dependencies {
-    implementation("thedarkcolour:kotlinforforge:${sc.properties["deps.kff"]}")
+    implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
     implementation("net.caffeinemc:sodium-neoforge:${sc.properties["deps.sodium"]}")
+    implementation("net.caffeinemc:sodium-neoforge-mod:${sc.properties["deps.sodium"]}")
 
     runtimeOnly("maven.modrinth:spark:${sc.properties["deps.spark"]}")
 }
@@ -46,6 +49,8 @@ neoForge {
         register("client") {
             gameDirectory = file("../../run/")
             client()
+            jvmArgument("-Dterminal.ansi=true")
+            programArgument("--renderDebugLabels")
         }
 
         register("server") {

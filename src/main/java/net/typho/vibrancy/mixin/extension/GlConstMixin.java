@@ -2,6 +2,7 @@ package net.typho.vibrancy.mixin.extension;
 
 import com.mojang.blaze3d.opengl.GlConst;
 import com.mojang.blaze3d.shaders.ShaderType;
+import net.typho.vibrancy.Vibrancy;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -17,7 +18,7 @@ public class GlConstMixin {
             cancellable = true
     )
     private static void toGl(ShaderType type, CallbackInfoReturnable<Integer> cir) {
-        if (type == ShaderType.VIBRANCY_GEOMETRY) {
+        if (type == Vibrancy.geometryShaderType) {
             cir.setReturnValue(GL_GEOMETRY_SHADER);
         }
     }

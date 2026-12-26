@@ -55,6 +55,7 @@ public class AtlasManagerMixin {
         );
     }
 
+    @SuppressWarnings("deprecation")
     @WrapOperation(
             method = "reload",
             at = @At(

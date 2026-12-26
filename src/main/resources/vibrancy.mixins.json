@@ -34,6 +34,7 @@
     "atlas.SpriteLoaderAccessor",
     "atlas.TextureAtlasSpriteAccessor",
     "collection.EntityRendererMixin",
+    "collection.EntityRenderStateMixin",
     "collection.RenderSetupAccessor",
     "collection.RenderTypeAccessor",
     "collection.RenderTypeFeatureRendererGroupMixin",

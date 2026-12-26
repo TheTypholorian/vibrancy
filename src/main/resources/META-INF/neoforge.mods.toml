@@ -1,0 +1,38 @@
+license = "CC0-1.0"
+
+modLoader="kotlinforforge"
+loaderVersion="[6,)"
+
+[[mods]]
+modId = "${id}"
+displayName = "${name}"
+version = "${version}"
+authors = "The Typhothanian"
+description = "Colored light and shadows, making your game look good"
+
+iconFile = "assets/vibrancy/icon.png"
+#displayURL = "..."
+issueTrackerUrl = "https://github.com/TheTypholorian/vibrancy/issues"
+
+[[mixins]]
+config = "vibrancy.mixins.json"
+
+[[mixins]]
+config = "vibrancy.neoforge.mixins.json"
+
+[[accessTransformers]]
+file="META-INF/accesstransformer.cfg"
+
+[[dependencies.${id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "${minecraft}"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${id}]]
+modId = "sodium"
+type = "required"
+versionRange = "[,)"
+ordering = "NONE"
+side = "CLIENT"

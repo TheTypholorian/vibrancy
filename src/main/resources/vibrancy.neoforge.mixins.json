@@ -1,0 +1,19 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "mixinextras": {
+    "minVersion": "0.5.4"
+  },
+  "package": "net.typho.vibrancy.mixin.neoforge",
+  "refmap": "vibrancy.refmap.json",
+  "compatibilityLevel": "${java}",
+  "mixins": [
+  ],
+  "client": [
+    "GlCommandEncoderMixin",
+    "LevelRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

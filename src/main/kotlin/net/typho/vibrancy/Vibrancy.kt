@@ -1,6 +1,7 @@
 package net.typho.vibrancy
 
 import com.mojang.blaze3d.platform.NativeImage
+import com.mojang.blaze3d.shaders.ShaderType
 import net.caffeinemc.mods.sodium.client.gpu.device.batch.MultiDrawBatch
 import net.caffeinemc.mods.sodium.client.gpu.device.context.DrawContext
 import net.caffeinemc.mods.sodium.client.render.SodiumWorldRenderer
@@ -9,12 +10,6 @@ import net.caffeinemc.mods.sodium.client.render.chunk.terrain.DefaultTerrainRend
 import net.caffeinemc.mods.sodium.client.render.viewport.CameraTransform
 import net.caffeinemc.mods.sodium.client.render.viewport.Viewport
 import net.caffeinemc.mods.sodium.client.render.viewport.ViewportProvider
-import net.fabricmc.api.ClientModInitializer
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
-import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
-import net.fabricmc.fabric.api.resource.v1.ResourceLoader
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.debug.DebugScreenEntries
 import net.minecraft.client.renderer.texture.AbstractTexture
@@ -23,7 +18,6 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite
 import net.minecraft.client.resources.metadata.animation.FrameSize
 import net.minecraft.core.BlockPos
 import net.minecraft.resources.Identifier
-import net.minecraft.server.packs.PackType
 import net.typho.vibrancy.debug.VibrancyDebugInfo
 import net.typho.vibrancy.ext.RenderRegionExt
 import net.typho.vibrancy.ext.SpriteContentsExt
@@ -39,11 +33,92 @@ import net.typho.vibrancy.util.ShadowMap
 import org.lwjgl.system.MemoryUtil.memGetInt
 import org.lwjgl.system.MemoryUtil.memPutInt
 
-object Vibrancy : ClientModInitializer {
+//? if fabric {
+/*import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
+import net.fabricmc.fabric.api.resource.v1.ResourceLoader
+*///? } elif neoforge {
+import net.neoforged.api.distmarker.Dist
+import net.neoforged.bus.api.IEventBus
+import net.neoforged.fml.common.Mod
+import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent
+import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent
+import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent
+import net.neoforged.neoforge.common.NeoForge
+//? }
+
+//? if fabric {
+/*
+object VibrancyInit : ClientModInitializer {
+    override fun onInitializeClient() {
+        Vibrancy.initialize()
+        LevelRenderEvents.START_MAIN.register {
+            Vibrancy.startMain()
+        }
+        LevelExtractionEvents.END_EXTRACTION.register {
+            Vibrancy.endExtraction()
+        }
+        LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
+            Vibrancy.afterOpaqueTerrain()
+        }
+        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
+            Vibrancy.afterTranslucentTerrain()
+        }
+        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
+            Vibrancy.afterTranslucentFeatures()
+        }
+        ClientLifecycleEvents.CLIENT_STOPPING.register {
+            Vibrancy.clientStopping()
+        }
+        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(Vibrancy.id("block_lights"), BlockLightInfoLoader)
+    }
+}
+*///? } elif neoforge {
+@Mod(value = Vibrancy.MOD_ID, dist = [Dist.CLIENT])
+class VibrancyInit(
+    eventBus: IEventBus
+) {
+    init {
+        Vibrancy.initialize()
+        // startMain in mixin
+        NeoForge.EVENT_BUS.addListener { event: ExtractLevelRenderStateEvent ->
+            Vibrancy.endExtraction()
+        }
+        NeoForge.EVENT_BUS.addListener { event: RenderLevelStageEvent.AfterOpaqueBlocks ->
+            Vibrancy.afterOpaqueTerrain()
+        }
+        NeoForge.EVENT_BUS.addListener { event: RenderLevelStageEvent.AfterTranslucentBlocks ->
+            Vibrancy.afterTranslucentTerrain()
+        }
+        NeoForge.EVENT_BUS.addListener { event: RenderLevelStageEvent.AfterTranslucentFeatures ->
+            Vibrancy.afterTranslucentFeatures()
+        }
+        NeoForge.EVENT_BUS.addListener { event: ClientStoppingEvent ->
+            Vibrancy.clientStopping()
+        }
+        eventBus.addListener { event: AddClientReloadListenersEvent ->
+            event.addListener(Vibrancy.id("block_lights"), BlockLightInfoLoader)
+        }
+    }
+}
+//? }
+object Vibrancy {
     const val MOD_ID = "vibrancy"
 
     @JvmStatic
     fun id(path: String) = Identifier.fromNamespaceAndPath(MOD_ID, path)
+
+    //? if fabric {
+    /*@JvmField
+    val geometryShaderType = ShaderType.VIBRANCY_GEOMETRY
+    *///? } elif neoforge {
+    @JvmField
+    val geometryShaderType = ShaderType.entries.first { it.name == "VIBRANCY_GEOMETRY" }
+    //? }
 
     @JvmField
     val materialAtlasLocation = id("textures/atlas/blocks/material.png")
@@ -51,9 +126,6 @@ object Vibrancy : ClientModInitializer {
     val materialAtlasId = id("blocks/material")
 
     val drawContext by lazy { DrawContext.create() }
-
-    @JvmField
-    val entityIdRenderStateKey = RenderStateDataKey.create<Int> { "vibrancy:entity_id" }
 
     @JvmField
     val solidPasses = listOf(DefaultTerrainRenderPasses.SOLID, DefaultTerrainRenderPasses.CUTOUT)
@@ -170,52 +242,57 @@ object Vibrancy : ClientModInitializer {
         memPutInt(pMeshData, baseElement)
     }
 
-    override fun onInitializeClient() {
-        LevelRenderEvents.START_MAIN.register {
-            sectionsChangedThisFrame = 0
-            drawCallsThisFrame = 0
-        }
-        LevelExtractionEvents.END_EXTRACTION.register {
-            EntityBuffer.clear()
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
-            allBlockLightStorages().forEach { it.collectDynamic(viewport) }
-            SkyLight.collectDynamic(viewport)
-        }
-        LevelRenderEvents.END_MAIN.register {
-            VibrancyDebugInfo.selectedLight = null
-        }
-        LevelRenderEvents.AFTER_OPAQUE_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
-
-            allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, false) }
-            SkyLight.preRender(camera, drawContext)
-            SkyLight.render(camera, target, drawContext, false)
-        }
-        LevelRenderEvents.AFTER_TRANSLUCENT_TERRAIN.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
-
-            allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, true) }
-            SkyLight.render(camera, target, drawContext, true)
-        }
-        LevelRenderEvents.AFTER_TRANSLUCENT_FEATURES.register {
-            val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
-            val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
-            val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
-            val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
-
-            allBlockLightStorages().forEach { it.renderDynamic(camera, target, viewport, drawContext) }
-        }
-        ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(id("block_lights"), BlockLightInfoLoader)
-        ClientLifecycleEvents.CLIENT_STOPPING.register {
-            EntityBuffer.close()
-            SkyLight.close()
-            ShadowMap.empty.destroyBuffers()
-        }
+    // public for neoforge LevelRendererMixin
+    @JvmStatic
+    fun startMain() {
+        sectionsChangedThisFrame = 0
+        drawCallsThisFrame = 0
+        VibrancyDebugInfo.selectedLight = null
     }
+
+    internal fun endExtraction() {
+        EntityBuffer.clear()
+        val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
+        allBlockLightStorages().forEach { it.collectDynamic(viewport) }
+        SkyLight.collectDynamic(viewport)
+    }
+
+    internal fun afterOpaqueTerrain() {
+        val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
+        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+        val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+        val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+        allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, false) }
+        SkyLight.preRender(camera, drawContext)
+        SkyLight.render(camera, target, drawContext, false)
+    }
+
+    internal fun afterTranslucentTerrain() {
+        val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
+        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+        val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+        val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+        allBlockLightStorages().forEach { it.render(camera, target, viewport, drawContext, true) }
+        SkyLight.render(camera, target, drawContext, true)
+    }
+
+    internal fun afterTranslucentFeatures() {
+        val cameraPos = Minecraft.getInstance().gameRenderer.gameRenderState().levelRenderState.cameraRenderState.pos
+        val camera = CameraTransform(cameraPos.x, cameraPos.y, cameraPos.z)
+        val target = Minecraft.getInstance().gameRenderer.mainRenderTarget()
+        val viewport = (Minecraft.getInstance().gameRenderer.mainCamera().cullFrustum as ViewportProvider).`sodium$createViewport`()
+
+        allBlockLightStorages().forEach { it.renderDynamic(camera, target, viewport, drawContext) }
+    }
+
+    internal fun clientStopping() {
+        EntityBuffer.close()
+        SkyLight.close()
+        EmptyTexture.close()
+        ShadowMap.empty.destroyBuffers()
+    }
+
+    internal fun initialize() = Unit
 }

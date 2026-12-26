@@ -34,5 +34,5 @@
   "debug.vibrancy.disable_subtle_block_lights": "[%s] Вимкнено тонке світло блоків",
 
   "modmenu.descriptionTranslation.vibrancy": "Візуальний мод Minecraft, який додає динамічне світло/тіні від блоків, предметів і сонця.",
-  "fml.menu.mods.info.description.vibrancy": "Візуальний мод Minecraft, який додає динамічне світло/тіні від блоків, предметів і сонця."
+  "neoforge.screen.mods.info.description.vibrancy": "Візуальний мод Minecraft, який додає динамічне світло/тіні від блоків, предметів і сонця."
 }
