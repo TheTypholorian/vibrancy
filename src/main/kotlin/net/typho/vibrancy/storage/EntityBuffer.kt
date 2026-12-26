@@ -88,6 +88,13 @@ object EntityBuffer : AutoCloseable {
     private var vertexBuffer: GpuBuffer = resize(512)
     private var frameCounter = 0
 
+    @JvmField
+    val ignoredTextures = mutableSetOf(
+        Identifier.withDefaultNamespace("textures/entity/beacon/beacon_beam.png"),
+        Identifier.withDefaultNamespace("textures/misc/enchanted_glint_item.png"),
+        Identifier.withDefaultNamespace("textures/misc/enchanted_glint_armor.png"),
+    )
+
     fun get(): GpuBuffer {
         vertexBufferMap = null
         return vertexBuffer
@@ -593,6 +600,10 @@ object EntityBuffer : AutoCloseable {
         }
 
         if (!format.contains("UV0")) {
+            return NoOpVertexConsumer
+        }
+
+        if (ignoredTextures.contains(texture.location)) {
             return NoOpVertexConsumer
         }
 

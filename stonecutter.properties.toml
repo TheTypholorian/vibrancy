@@ -1,7 +1,7 @@
 mod.id = "vibrancy"
 mod.name = "Vibrancy"
 mod.group = "net.typho"
-mod.version = "6.0.0-snapshot.1"
+mod.version = "6.0.0-snapshot.3"
 
 deps.fabric_loader = "0.20.1"
 loomx.loom_version = "1.20-SNAPSHOT"
