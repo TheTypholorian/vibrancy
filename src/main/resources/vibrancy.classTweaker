@@ -21,3 +21,5 @@ extend-enum com/mojang/blaze3d/shaders/ShaderType VIBRANCY_GEOMETRY
 accessible method net/minecraft/client/renderer/StagedVertexBuffer$Draw <init> (Lcom/mojang/blaze3d/vertex/VertexFormat;Lcom/mojang/blaze3d/PrimitiveTopology;Lcom/mojang/blaze3d/vertex/VertexSorting;)V
 accessible field net/minecraft/client/renderer/StagedVertexBuffer$Draw format Lcom/mojang/blaze3d/vertex/VertexFormat;
 accessible field net/minecraft/client/renderer/StagedVertexBuffer$Draw primitiveTopology Lcom/mojang/blaze3d/PrimitiveTopology;
+
+accessible field com/mojang/blaze3d/opengl/GlRenderPass pipeline Lcom/mojang/blaze3d/opengl/GlRenderPipeline;

@@ -34,14 +34,15 @@ import org.lwjgl.system.MemoryUtil.memGetInt
 import org.lwjgl.system.MemoryUtil.memPutInt
 
 //? if fabric {
-/*import net.fabricmc.api.ClientModInitializer
+import net.fabricmc.api.ClientModInitializer
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents
 import net.fabricmc.fabric.api.resource.v1.ResourceLoader
-*///? } elif neoforge {
-import net.neoforged.api.distmarker.Dist
+import net.minecraft.server.packs.PackType
+//? } elif neoforge {
+/*import net.neoforged.api.distmarker.Dist
 import net.neoforged.bus.api.IEventBus
 import net.neoforged.fml.common.Mod
 import net.neoforged.neoforge.client.event.AddClientReloadListenersEvent
@@ -49,10 +50,10 @@ import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent
 import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent
 import net.neoforged.neoforge.common.NeoForge
-//? }
+*///? }
 
 //? if fabric {
-/*
+
 object VibrancyInit : ClientModInitializer {
     override fun onInitializeClient() {
         Vibrancy.initialize()
@@ -77,8 +78,8 @@ object VibrancyInit : ClientModInitializer {
         ResourceLoader.get(PackType.CLIENT_RESOURCES).registerReloadListener(Vibrancy.id("block_lights"), BlockLightInfoLoader)
     }
 }
-*///? } elif neoforge {
-@Mod(value = Vibrancy.MOD_ID, dist = [Dist.CLIENT])
+//? } elif neoforge {
+/*@Mod(value = Vibrancy.MOD_ID, dist = [Dist.CLIENT])
 class VibrancyInit(
     eventBus: IEventBus
 ) {
@@ -105,7 +106,7 @@ class VibrancyInit(
         }
     }
 }
-//? }
+*///? }
 object Vibrancy {
     const val MOD_ID = "vibrancy"
 
@@ -113,12 +114,12 @@ object Vibrancy {
     fun id(path: String) = Identifier.fromNamespaceAndPath(MOD_ID, path)
 
     //? if fabric {
-    /*@JvmField
-    val geometryShaderType = ShaderType.VIBRANCY_GEOMETRY
-    *///? } elif neoforge {
     @JvmField
+    val geometryShaderType = ShaderType.VIBRANCY_GEOMETRY
+    //? } elif neoforge {
+    /*@JvmField
     val geometryShaderType = ShaderType.entries.first { it.name == "VIBRANCY_GEOMETRY" }
-    //? }
+    *///? }
 
     @JvmField
     val materialAtlasLocation = id("textures/atlas/blocks/material.png")
